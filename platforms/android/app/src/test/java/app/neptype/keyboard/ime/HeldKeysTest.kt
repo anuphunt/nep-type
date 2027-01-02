@@ -31,12 +31,12 @@ class HeldKeysTest {
 
     @Test
     fun aHeldDigitKeyOffersTheOtherScript() {
-        assertEquals(HeldMenu(listOf("३"), 0), HeldKeys.digit("3", nepaliTyping = true))
-        assertEquals(HeldMenu(listOf("3"), 0), HeldKeys.digit("३", nepaliTyping = true))
-        assertEquals(HeldMenu(listOf("०"), 0), HeldKeys.digit("0", nepaliTyping = true))
-        // English typing and fields that must stay 0–9.
-        for (digit in ascii) assertNull(HeldKeys.digit(digit.toString(), nepaliTyping = false))
-        assertNull(HeldKeys.digit("@", nepaliTyping = true))
+        assertEquals(HeldMenu(listOf("३"), 0), HeldKeys.digit("3", literal = false))
+        assertEquals(HeldMenu(listOf("3"), 0), HeldKeys.digit("३", literal = false))
+        assertEquals(HeldMenu(listOf("०"), 0), HeldKeys.digit("0", literal = false))
+        // Fields that must stay 0–9.
+        for (digit in ascii) assertNull(HeldKeys.digit(digit.toString(), literal = true))
+        assertNull(HeldKeys.digit("@", literal = false))
     }
 
     @Test

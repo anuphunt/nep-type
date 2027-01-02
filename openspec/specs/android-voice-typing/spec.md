@@ -674,8 +674,8 @@ and after the caret at that moment, pass the transcript, that text, the typing m
 (`ने+EN` as 0, `ने` as 2) and the word rule flags to the engine's voice text call, and
 insert the call's output as one batch edit on the input connection, replacing the
 selection if there is one. The flags SHALL be 1 when "English words in English" is on,
-plus 2 when "Numbers as digits" is on, plus 4 when the keyboard's "Nepali digits"
-setting is in effect for the current typing mode, which can only be in `ने` mode, or the mode is Traditional (`कख`), plus 8
+plus 2 when "Numbers as digits" is on, plus 4 when the
+typing mode is `ने` or Traditional (`कख`), whose digits are ०–९, plus 8
 when its "Space before ।" setting is on.
 Nothing SHALL be written to the field, as text or
 as composing text, before that edit. When the finish status is no speech, or the engine's
@@ -711,8 +711,8 @@ written to saved spellings, pending spellings or any other learning store, in an
 
 #### Scenario: Nepali digits
 
-- **WHEN** both word rule switches are on and a phrase is inserted in `ने` mode with "Nepali digits" on, then in `ने` mode with it off, then in `ने+EN` mode
-- **THEN** the engine's voice text call receives flags 7, then 3, then 3
+- **WHEN** both word rule switches are on and a phrase is inserted in `ने` mode, whatever an earlier version saved for Nepali digits, then in `ने+EN` mode
+- **THEN** the engine's voice text call receives flags 7, then 3
 
 #### Scenario: Space before the purnabiram
 
@@ -736,7 +736,7 @@ written to saved spellings, pending spellings or any other learning store, in an
 
 #### Scenario: Nepali digits in Traditional
 
-- **WHEN** a phrase is inserted in `कख` mode with "Nepali digits" saved off
+- **WHEN** a phrase is inserted in `कख` mode
 - **THEN** the flags passed include 4 and the typing mode passed is the one passed in `ने` mode
 
 ### Requirement: Restoring the transcript
@@ -1587,3 +1587,4 @@ declarations" requires.
 
 - **WHEN** every other condition is met and voice typing has run on an emulator only
 - **THEN** the release may be public as Beta, and its notes say that speed and memory were not measured on a real phone
+

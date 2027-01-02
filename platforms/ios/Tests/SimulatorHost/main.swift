@@ -1356,7 +1356,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("lowercase_keys_on_by_default", lowercaseSwitch(in: keyboard.settingsPanel)?.isOn == true)
             check("lowercase_keys_row_fits_narrow", fits(320) && lowercaseSwitch(in: keyboard.settingsPanel).map { rect($0).maxX <= 320 && rect($0).minX > 160 } == true)
             size(393); press("Close settings")
-            check("lowercase_keys_on_ipad", lowercaseSwitch(in: SettingsPanel(barHeight: 44, mode: .nepali, haptics: .unavailable, keyPreview: true, nepaliDigits: true)) != nil)
+            check("lowercase_keys_on_ipad", lowercaseSwitch(in: SettingsPanel(barHeight: 44, mode: .nepali, haptics: .unavailable, keyPreview: true)) != nil)
             tap("Shift"); check("lowercase_on_shift_keeps_its_fill", shiftShows("On", "shift.fill", filled: false))
             let capitalLook = look(); clear(); check("lowercase_on_shows_lowercase", find("q") != nil && find("Q") == nil)
 
@@ -1452,7 +1452,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             setLowercase(true); UserDefaults.standard.removeObject(forKey: settingKey); clear(); size(380)
         }
 
-        // Number row above the letters, on by default.
+        // Number row above the letters, off by default.
         func numberRowSwitch(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-number-row" } } }
         func setNumberRow(_ on: Bool) {
             if keyboard.settingsPanel == nil { press("Keyboard settings") }
@@ -1463,26 +1463,30 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         }
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
         keyboard.viewWillAppear(false); size(393)
-        check("number_row_on_by_default", find("1") != nil && find("0") != nil && find("q") != nil && rect(find("1")!).maxY <= rect(find("q")!).minY + 0.5)
+        check("number_row_off_by_default", find("1") == nil && find("q") != nil && !KeyboardViewController.savedNumberRow)
+        press("Keyboard settings")
+        check("number_row_setting_named", numberRowSwitch(in: keyboard.settingsPanel)?.accessibilityLabel == "Number row" && numberRowSwitch(in: keyboard.settingsPanel)?.isOn == false)
         keyboard.overrideUserInterfaceStyle = .light
+        for width in [320, 430] as [CGFloat] { size(width); capture("neptype-number-row-settings-\(Int(width)).png") }
+        press("Close settings"); setNumberRow(true); size(393)
+        check("number_row_turned_on", find("1") != nil && find("0") != nil && find("q") != nil && rect(find("1")!).maxY <= rect(find("q")!).minY + 0.5)
         size(320); capture("neptype-number-row-nepali-en-320.png")
         size(430); capture("neptype-number-row-nepali-en-430.png")
         selectMode("English"); size(393); capture("neptype-number-row-english-393.png")
         selectMode("All Nepali"); check("number_row_all_nepali_digits", find("१") != nil && find("q") != nil)
-        UserDefaults.standard.set(false, forKey: KeyboardViewController.nepaliDigitsKey)
-        keyboard.viewWillAppear(false); size(393)
-        check("number_row_all_nepali_ascii_when_digits_off", find("1") != nil && find("१") == nil)
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
+        size(393); capture("neptype-number-row-all-nepali-393.png")
         selectMode("Traditional"); check("number_row_traditional", find("१") != nil && find("ट") != nil && find("q") == nil)
         size(393); capture("neptype-number-row-traditional-393.png")
         selectMode("Nepali + EN")
-        press("Keyboard settings")
-        check("number_row_setting_named", numberRowSwitch(in: keyboard.settingsPanel)?.accessibilityLabel == "Number row" && numberRowSwitch(in: keyboard.settingsPanel)?.isOn == true)
-        press("Close settings")
         clear(); press("3"); press("Space"); textIs("number_row_nepali_en_tap", "3 ")
-        clear(); write("ghar"); press("2"); textIs("number_row_after_nepali_word", first("ghar") + "2")
+        // A tapped digit never ends the Roman word, so names, file types and addresses stay whole.
+        for word in ["ghar2", "covid19", "mp3"] { clear(); write(word); press("Space"); textIs("number_row_keeps_\(word)", word + " ") }
+        clear(); write("ram123"); press("Numbers and symbols"); press("@"); press("Letters"); write("gmail"); press("Numbers and symbols"); press("."); press("Letters"); write("com")
+        press("Space"); textIs("number_row_keeps_an_email_address", "ram123@gmail.com "); clear()
         selectMode("English"); clear(); write("office"); press("2"); textIs("number_row_after_english_word", "office2")
         selectMode("All Nepali"); clear(); press("३"); press("Space"); textIs("number_row_all_nepali_tap", "३ ")
+        clear(); write("covid"); check("number_row_ascii_inside_a_roman_word", find("1") != nil && find("१") == nil)
+        write("19"); press("Space"); textIs("number_row_all_nepali_keeps_covid19", "covid19 "); check("number_row_nepali_again_after_the_word", find("१") != nil && find("1") == nil)
         selectMode("Traditional"); clear(); press("१"); textIs("number_row_traditional_tap", "१")
         selectMode("Nepali + EN")
         setNumberRow(false)
@@ -1490,13 +1494,17 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("number_row_off_saved", KeyboardViewController.savedNumberRow == false)
         setNumberRow(true)
         check("number_row_on_again", find("1") != nil && find("q") != nil)
+        size(667); check("number_row_hidden_on_a_phone_on_its_side", find("1") == nil && find("q") != nil); size(393)
+        check("number_row_back_when_upright", find("1") != nil && rect(find("1")!).maxY <= rect(find("q")!).minY + 0.5)
         keyboard.overrideUserInterfaceStyle = .unspecified
+        setNumberRow(false); UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
         size(380); clear()
 
-        // Nepali digits (#25, #355): a tap types ०–९ only in All Nepali, where the switch works.
-        // A held digit key types the same digit in the other script.
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
-        func digitsSwitch(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-nepali-digits" } } }
+        // The mode decides what a digit key types: ०–९ in All Nepali and Traditional, 0–9 in the others.
+        // A held digit key types the same digit in the other script. A choice saved by the removed
+        // Nepali digits switch is ignored.
+        let removedDigitsKey = "neptype.keyboard.nepaliDigits"
+        UserDefaults.standard.removeObject(forKey: removedDigitsKey)
         // The digit keys left to right, as on screen; checks their order, not only that they exist.
         func digitRow() -> [UIButton] {
             descendants(keyboard.view).compactMap { $0 as? UIButton }
@@ -1505,7 +1513,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         }
         func keysShow(_ digits: String) -> Bool { digitRow().compactMap(\.accessibilityLabel).joined() == digits }
         func tapDigitKey(_ position: Int) { digitRow()[position].sendActions(for: .touchUpInside) }
-        func flipDigits(_ on: Bool) { digitsSwitch(in: keyboard.settingsPanel)?.isOn = on; digitsSwitch(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged) }
         func captureScreen(_ name: String) {
             // The text and the keyboard, without the empty space above the text.
             let window = view.window!, top: CGFloat = 80, format = UIGraphicsImageRendererFormat(); format.scale = 2
@@ -1513,13 +1520,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 window.drawHierarchy(in: window.bounds.offsetBy(dx: 0, dy: -top), afterScreenUpdates: true)
             }
             try? image.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + name))
-        }
-        /// Outside All Nepali the switch is off and cannot be flipped.
-        func digitsInactive() -> Bool {
-            digitsSwitch(in: keyboard.settingsPanel).map { !$0.isOn && !$0.isEnabled } == true
-        }
-        func digitsUsable(on: Bool) -> Bool {
-            digitsSwitch(in: keyboard.settingsPanel).map { $0.isOn == on && $0.isEnabled } == true
         }
         func heldChoices() -> [String] {
             let menu = descendants(view).first { $0.accessibilityIdentifier == "direct-alternates-popup" && !$0.isHidden } as? UIStackView
@@ -1548,7 +1548,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("nepali_en_hold_after_digits_offered", holdDigit("8") == ["८"]); textIs("nepali_en_hold_after_typed_digits", "20८"); press("Letters")
         clear(); write("ghar"); press("Numbers and symbols")
         check("nepali_en_hold_after_word_offered", holdDigit("2") == ["२"]); textIs("nepali_en_hold_after_word", "घर२"); press("Letters")
-        check("nepali_en_hold_saves_nothing", KeyboardViewController.savedNepaliDigits == nil)
         // VoiceOver has the same choice as an action on the key.
         clear(); press("Numbers and symbols")
         let digitAction = find("3")?.accessibilityCustomActions?.first
@@ -1560,23 +1559,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             grid.touchesCancelled([held], with: nil); press("Letters")
         }
         clear(); size(393); press("Keyboard settings")
-        check("settings_digits_named", digitsSwitch(in: keyboard.settingsPanel)?.accessibilityLabel == "Nepali digits (१२३)")
-        check("settings_digits_inactive_in_nepali_en", digitsInactive())
-        flipDigits(true); check("settings_digits_cannot_be_flipped_in_nepali_en", KeyboardViewController.savedNepaliDigits == nil)
-        choose("All Nepali"); press("Keyboard settings")
-        check("settings_digits_default_on", digitsUsable(on: true) && KeyboardViewController.savedNepaliDigits == nil)
-        choose("Nepali + EN"); press("Keyboard settings")
-        check("settings_digits_same_in_nepali_en", digitsInactive() && KeyboardViewController.savedNepaliDigits == nil)
-        // The switch is the last row: scroll to it, as a person would, for the picture.
-        for (width, name) in [(320, "-320"), (430, "-430"), (393, "")] as [(CGFloat, String)] {
-            size(width)
-            if let scroll = keyboard.settingsPanel.flatMap({ descendants($0).compactMap { $0 as? UIScrollView }.first }) {
-                scroll.contentOffset.y = max(0, scroll.contentSize.height - scroll.bounds.height)
-            }
-            capture("neptype-nepali-digits-settings\(name).png")
-        }
+        check("settings_have_no_digits_switch", !descendants(keyboard.settingsPanel!).contains { $0.accessibilityIdentifier == "keyboard-nepali-digits" })
         choose("All Nepali")
-        check("digits_mode_change_saves_nothing", KeyboardViewController.savedNepaliDigits == nil)
         clear(); press("Numbers and symbols"); check("all_nepali_digit_keys", keysShow("१२३४५६७८९०") && find("3") == nil)
         press("३"); press("Space"); write("baje"); press("Space"); textIs("all_nepali_3_baje", "३ बजे ")
         // The first key of the row is 1 and types १, the last is 0 and types ०.
@@ -1601,48 +1585,31 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("literal_field_hold_offers_nothing", holdDigit("3").isEmpty && find("3")?.accessibilityCustomActions == nil && cornerHint("3") == nil)
         textIs("literal_field_types_ascii_digit", "3"); press("Letters")
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
-        // Flipped off in All Nepali: saved, and it holds in Nepali + EN and back in All Nepali.
-        clear(); press("Keyboard settings"); flipDigits(false)
-        check("settings_digits_flip_saved", KeyboardViewController.savedNepaliDigits == false)
-        choose("Nepali + EN"); press("Keyboard settings"); choose("All Nepali"); press("Keyboard settings")
-        check("settings_digits_choice_holds", digitsSwitch(in: keyboard.settingsPanel)?.isOn == false && KeyboardViewController.savedNepaliDigits == false)
-        press("Close settings")
-        clear(); press("Numbers and symbols"); check("all_nepali_digits_off", keysShow("1234567890"))
-        press("3"); press("Space"); textIs("all_nepali_digits_off_types_ascii", "3 ")
-        // With the switch off the keys show 0–9, so a hold gives the Nepali digit.
-        clear(); press("Numbers and symbols")
-        check("all_nepali_digits_off_hold_offers_nepali_digit", holdDigit("3") == ["३"]); textIs("all_nepali_digits_off_hold_types_nepali_digit", "३"); press("Letters")
-        // Nepali + EN shows the switch inactive and leaves the saved choice; it is turned back on in All Nepali.
-        clear(); press("Keyboard settings"); choose("Nepali + EN"); press("Keyboard settings")
-        check("settings_digits_off_kept_in_nepali_en", digitsInactive() && KeyboardViewController.savedNepaliDigits == false)
-        choose("All Nepali"); press("Keyboard settings"); flipDigits(true)
-        check("settings_digits_on_saved", KeyboardViewController.savedNepaliDigits == true)
-        choose("Nepali + EN"); press("Keyboard settings")
-        check("settings_digits_inactive_in_nepali_en_with_choice_on", digitsInactive() && KeyboardViewController.savedNepaliDigits == true)
-        press("Close settings")
-        clear(); press("Numbers and symbols"); check("nepali_en_digits_stay_ascii", keysShow("1234567890") && find("५") == nil)
+        // Turned off in an earlier version, the switch no longer changes what the keys type.
+        UserDefaults.standard.set(false, forKey: removedDigitsKey); keyboard.viewWillAppear(false)
+        clear(); press("Numbers and symbols"); check("all_nepali_ignores_digits_saved_off", keysShow("१२३४५६७८९०"))
+        press("३"); press("Space"); textIs("all_nepali_types_nepali_digit_with_digits_saved_off", "३ ")
+        UserDefaults.standard.set(true, forKey: removedDigitsKey); keyboard.viewWillAppear(false)
+        clear(); selectMode("Nepali + EN"); press("Numbers and symbols"); check("nepali_en_ignores_digits_saved_on", keysShow("1234567890") && find("५") == nil)
         captureScreen("neptype-nepali-digits-nepali-en.png")
         press("5"); press("Space"); textIs("nepali_en_types_ascii_digit", "5 ")
-        clear(); press("Keyboard settings"); choose("English"); press("Keyboard settings")
-        check("settings_digits_inactive_in_english", digitsInactive() && KeyboardViewController.savedNepaliDigits == true)
-        flipDigits(false); check("settings_digits_cannot_be_flipped_in_english", KeyboardViewController.savedNepaliDigits == true)
-        press("Close settings")
-        clear(); press("Numbers and symbols"); check("english_digit_keys_ascii", keysShow("1234567890"))
-        check("english_hold_offers_nothing", holdDigit("7").isEmpty && find("7")?.accessibilityCustomActions == nil && cornerHint("7") == nil)
-        press("Space"); textIs("english_types_ascii_digit", "7 ")
-        // The choice is made in All Nepali and is still there after a visit to English.
-        clear(); press("Keyboard settings"); choose("All Nepali"); press("Keyboard settings")
-        check("settings_digits_on_in_all_nepali_after_english", digitsUsable(on: true))
-        flipDigits(false); choose("English"); press("Keyboard settings"); choose("All Nepali")
-        clear(); press("Numbers and symbols"); check("digits_off_after_english_holds", keysShow("1234567890")); press("Letters")
-        clear(); press("Keyboard settings"); check("settings_digits_off_in_all_nepali", digitsUsable(on: false)); flipDigits(true); press("Close settings")
-        clear(); press("Numbers and symbols"); check("digits_on_after_english_holds", keysShow("१२३४५६७८९०")); press("Letters")
-        let reloadedDigits = KeyboardViewController(); reloadedDigits.loadViewIfNeeded()
-        find("Keyboard settings", in: reloadedDigits.view)?.sendActions(for: .touchUpInside)
-        check("reloaded_digits_saved_on", KeyboardViewController.savedNepaliDigits == true && KeyboardViewController.nepaliDigits(.allNepali))
-        clear(); press("Keyboard settings"); choose("Nepali + EN")
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
-        check("digits_back_to_default", KeyboardViewController.savedNepaliDigits == nil && mode()?.accessibilityValue == "Nepali + EN")
+        UserDefaults.standard.removeObject(forKey: removedDigitsKey)
+        // English holds type ०–९ too, after the word being typed.
+        clear(); selectMode("English"); press("Numbers and symbols"); check("english_digit_keys_ascii", keysShow("1234567890"))
+        press("7"); textIs("english_types_ascii_digit", "7"); clear()
+        check("english_corner_shows_nepali_digit", cornerHint("7") == "७" && find("7")?.accessibilityCustomActions?.first?.name == "७")
+        check("english_hold_offers_nepali_digit", holdDigit("7") == ["७"]); textIs("english_hold_types_nepali_digit", "७"); press("Letters")
+        clear(); write("office"); press("Numbers and symbols"); _ = holdDigit("2"); textIs("english_hold_after_word", "office२"); press("Letters")
+        keyboard.testLiteralField = true; keyboard.textDidChange(nil)
+        clear(); press("Numbers and symbols"); check("english_literal_field_hold_offers_nothing", holdDigit("3").isEmpty && cornerHint("3") == nil); textIs("english_literal_field_types_ascii_digit", "3"); press("Letters")
+        keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+        // The number row holds the same digits.
+        UserDefaults.standard.set(true, forKey: KeyboardViewController.numberRowKey); keyboard.viewWillAppear(false); size(393)
+        clear(); write("office"); check("number_row_english_hold_offers_nepali_digit", cornerHint("2") == "२" && holdDigit("2") == ["२"]); textIs("number_row_english_hold_after_word", "office२")
+        clear(); selectMode("Nepali + EN"); write("ghar"); _ = holdDigit("2"); textIs("number_row_hold_ends_the_word", first("ghar") + "२")
+        clear(); selectMode("All Nepali"); check("number_row_all_nepali_hold_offers_ascii_digit", holdDigit("५") == ["5"]); textIs("number_row_all_nepali_hold_types_ascii_digit", "5")
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey); keyboard.viewWillAppear(false)
+        clear(); selectMode("Nepali + EN"); size(393)
 
         // Expected tap positions transcribed independently from Anup’s Gboard 18.6.5
         // reference in PR #183. The moves away from MPP are intentional.
@@ -1686,7 +1653,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("unknown_saved_mode_reads_nepali_en", KeyboardViewController.savedMode == .nepali)
         UserDefaults.standard.set(savedMode, forKey: KeyboardViewController.nepaliModeKey)
         check("mode_short_names", TypingMode.allCases.map(\.shortName) == ["EN", "ने+EN", "ने", "कख"])
-        UserDefaults.standard.set(false, forKey: KeyboardViewController.nepaliDigitsKey)
         press("Keyboard settings")
         check("settings_have_no_layout_picker", !descendants(keyboard.settingsPanel!).contains { $0.accessibilityIdentifier == "keyboard-nepali-layout" })
         for width in [CGFloat(320), 393, 440] {
@@ -1701,11 +1667,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         size(380)
         choose("Traditional")
         check("settings_choose_traditional", keyboard.settingsPanel == nil && !grid.isHidden && find("क") != nil && KeyboardViewController.savedMode == .traditional)
-        press("Keyboard settings")
-        check("digits_switch_on_and_fixed_in_traditional", chosen("Traditional") && digitsSwitch(in: keyboard.settingsPanel).map { $0.isOn && !$0.isEnabled } == true)
-        press("Close settings")
-        check("digits_choice_kept_in_traditional", KeyboardViewController.savedNepaliDigits == false)
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         // Only a change to or from Traditional leaves the page and Shift.
         press("Shift"); press("Shift")
         check("traditional_shift_locks", find("आ") != nil)
@@ -1873,8 +1834,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         verifyPositions(.symbols, numberReference)
         let top = NepaliKeyLayout.rows(for: .letters)[0]
         // Letter holds offer digits only while the number row is off.
-        UserDefaults.standard.set(false, forKey: KeyboardViewController.numberRowKey)
-        keyboard.viewWillAppear(false); size(320)
+        size(320)
         for (column, digit) in "१२३४५६७८९०".enumerated() {
             clear()
             check("traditional_digit_popup_\(column)", holdDirectKey(directPoint(row: 0, column: column, count: top.count)))
@@ -1883,11 +1843,12 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear()
         check("traditional_ascii_digit_popup", holdDirectKey(directPoint(row: 0, column: 0, count: top.count), choosing: 1))
         exactScalars("traditional_ascii_digit_hold", "1")
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
+        UserDefaults.standard.set(true, forKey: KeyboardViewController.numberRowKey)
         keyboard.viewWillAppear(false); size(320)
         check("traditional_number_row_hides_letter_digit_hold", !holdDirectKey(directPoint(row: 0, column: 0, count: top.count)))
         clear(); check("traditional_number_row_hold_offers_ascii", holdDigit("१") == ["1"]); textIs("traditional_number_row_hold_types_ascii", "1")
-        clear()
+        clear(); UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
+        keyboard.viewWillAppear(false); size(320)
         let count = NepaliKeyLayout.rows(for: .letters)[2].count
         check("traditional_joiner_popup", holdDirectKey(directPoint(row: 2, column: 8, count: count + 2), choosing: 1))
         exactScalars("traditional_joiner_hold_writes_no_label", "\u{200C}")
@@ -1925,7 +1886,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         for digit in "०१२३४५६७८९" { tap(String(digit)) }
         exactScalars("traditional_exact_nepali_digits_in_default_mode", "०१२३४५६७८९")
         clear()
-        check("traditional_number_page_hold_offers_nothing", holdDigit("३").isEmpty); textIs("traditional_number_page_hold_types_the_digit", "३")
+        check("traditional_number_page_corner_shows_ascii_digit", cornerHint("३") == "3" && find("३")?.accessibilityCustomActions?.first?.name == "3")
+        check("traditional_number_page_hold_offers_ascii_digit", holdDigit("३") == ["3"]); textIs("traditional_number_page_hold_types_ascii_digit", "3")
         clear("घर"); press("."); textIs("traditional_symbols_page_full_stop_as_is", "घर.")
         clear("०१२३४५६७८९")
         // NepType also keeps extra punctuation and missing letters on a separate page.
@@ -1949,14 +1911,14 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         typeDirectScalars("पाल")
         exactScalars("switching_mode_midword_preserves_exact_buffer", "नेपाल")
 
-        // Traditional types Nepali digits even when the digits switch was saved off.
-        UserDefaults.standard.set(false, forKey: KeyboardViewController.nepaliDigitsKey)
+        // Traditional types Nepali digits even when the removed digits switch was saved off.
+        UserDefaults.standard.set(false, forKey: removedDigitsKey)
         clear()
         press("Numbers and symbols")
         write("०१२३४५६७८९")
         exactScalars("traditional_exact_nepali_digits", "०१२३४५६७८९")
         press("Letters")
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
+        UserDefaults.standard.removeObject(forKey: removedDigitsKey)
 
         clear(); selectMode("Nepali + EN")
         write("namaste"); press("Space")

@@ -136,7 +136,7 @@
     "result": "58 of 58 recorded steps matched on the local build and on production, 29 per locale."
   },
   "en": {
-    "title": "Edit a Nepali paragraph without losing your spelling choices | NepType",
+    "title": "Edit a Nepali paragraph and keep your spelling choices | NepType",
     "heading": "Edit a Nepali paragraph without losing the spellings you picked",
     "description": "Fix one word in a long Roman Nepali draft without retyping it. See which edits keep a spelling you picked in NepType, which reset it, and what Undo brings back.",
     "sections": [
@@ -237,7 +237,7 @@
   "ne": {
     "title": "रोजेको हिज्जे नगुमाई नेपाली अनुच्छेद सच्याउने तरिका | NepType",
     "heading": "रोजेको हिज्जे नगुमाई नेपाली अनुच्छेद सच्याउनुहोस्",
-    "description": "रोमनमा लेखेको लामो मस्यौदाको एउटा शब्द पूरै फेरि नलेखी सच्याउनुहोस्। NepType मा कुन सम्पादनले रोजेको हिज्जे राख्छ, कुनले हटाउँछ र Undo ले के फर्काउँछ, हेर्नुहोस्।",
+    "description": "रोमनमा लेखेको लामो मस्यौदाको एउटा शब्द पूरै नलेखी सच्याउनुहोस्। NepType मा कुन सम्पादनले रोजेको हिज्जे राख्छ, कुनले हटाउँछ र Undo ले के फर्काउँछ, हेर्नुहोस्।",
     "sections": [
       [
         "गल्ती भएकै ठाउँमा रोमन अक्षर सच्याउनुहोस्",
