@@ -26,7 +26,7 @@
     {
       "url": "https://github.com/anuphunt/nep-type/pull/100",
       "checked": "2026-12-13",
-      "note": "Engine change merged 2026-12-12: a capital T, D or N inside a known Nepali word gives the same result as the lowercase spelling; other inner capitals stay as typed. Read for the rule; the results on the page were checked against the engine built from dc27464."
+      "note": "Engine change merged 2026-12-12: a capital T, D or N inside a known Nepali word gives the same result as the lowercase spelling. Later changes let inner capitals choose the letter (paTi) and read a slip as the small letters (thuLo). Read for the rule; the results on the page were checked against the engine built from dc27464."
     },
     {
       "url": "https://dsal.uchicago.edu/cgi-bin/app/schmidt_query.py?qs=%E0%A4%85%E0%A4%A6%E0%A5%81%E0%A4%B5%E0%A4%BE&searchhws=yes",
@@ -222,7 +222,7 @@
         "source": "thuLo",
         "mode": 0
       },
-      "expectedText": "thuLo"
+      "expectedText": "ठूलो"
     },
     {
       "request": {
@@ -587,8 +587,8 @@
         }
       ],
       [
-        "Capital T, D and N do not change the letter",
-        "If you are used to typing a capital T for ट, you can leave it out here. In a Nepali word the pad knows, a capital T, D or N is read as the small letter: roTi gives रोटी and baTo gives बाटो, the same as roti and bato. The capital does not choose the letter for you. Dar lagchha. still gives दर लाग्छ।, and Ta gives त. Other capitals inside a word can keep it in Roman letters, as thuLo did.",
+        "Capital T, D and N choose the letter inside a word",
+        "If you are used to typing a capital T for ट, you can leave it out here. roTi gives रोटी and baTo gives बाटो, the same as roti and bato. Inside a word, the capital helps when two words share the same letters: pati gives पति, and paTi gives पाटी. A capital at the start of a word does not decide, because phones add it at the start of a sentence. Dar lagchha. still gives दर लाग्छ।, and Ta gives त. A capital pressed by mistake does no harm in a word the pad knows: thuLo gives ठूलो.",
         {
           "examples": [
             [
@@ -609,7 +609,7 @@
             ],
             [
               "thuLo",
-              "thuLo"
+              "ठूलो"
             ]
           ]
         }
@@ -763,8 +763,8 @@
         }
       ],
       [
-        "ठूलो T, D वा N ले अक्षर फेर्दैन",
-        "ट का लागि ठूलो T लेख्ने बानी छ भने यहाँ त्यसो गर्नु पर्दैन। प्याडले चिनेको नेपाली शब्दमा ठूलो T, D वा N लाई सानो अक्षरसरह पढ्छ: roTi बाट रोटी र baTo बाट बाटो आउँछ, roti र bato लेख्दा पनि त्यही आउँछ। ठूलो अक्षर लेख्दैमा ट वा ड छानिँदैन। Dar lagchha. बाट दर लाग्छ। नै आउँछ र Ta बाट त। शब्दको बीचमा अरू ठूला अक्षर भए शब्द रोमनमै रहन सक्छ, जस्तै thuLo।",
+        "शब्दको बीचको ठूलो T, D वा N ले अक्षर छान्छ",
+        "ट का लागि ठूलो T लेख्ने बानी छ भने यहाँ त्यसो गर्नु पर्दैन। roTi बाट रोटी र baTo बाट बाटो आउँछ, roti र bato लेख्दा पनि त्यही आउँछ। एउटै अक्षरले दुई शब्द बन्ने ठाउँमा भने बीचको ठूलो अक्षर काम लाग्छ: pati बाट पति र paTi बाट पाटी आउँछ। शब्दको सुरुको ठूलो अक्षरले केही छान्दैन, किनभने फोनले वाक्यको सुरुमा त्यो आफैँ राख्छ। Dar lagchha. बाट दर लाग्छ। नै आउँछ र Ta बाट त। प्याडले चिनेको शब्दमा झुक्किएर ठूलो अक्षर परे पनि फरक पर्दैन: thuLo बाट ठूलो आउँछ।",
         {
           "examples": [
             [
@@ -785,7 +785,7 @@
             ],
             [
               "thuLo",
-              "thuLo"
+              "ठूलो"
             ]
           ]
         }

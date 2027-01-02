@@ -36,13 +36,11 @@ fn vehicle_candidates_retain_existing_spellings_and_original_input() {
 }
 
 #[test]
-fn vehicle_lookup_keeps_english_acronyms_and_protected_text() {
+fn vehicle_lookup_keeps_english_and_protected_text() {
     for source in ["gaadi", "Gaadi", "gadi", "Gadi"] {
         assert_eq!(render(source, 1, &HashMap::new()).text, source);
     }
     for source in [
-        "GAADI",
-        "GADI",
         "`gaadi`",
         "https://example.com/gaadi",
         "gaadi@example.com",
@@ -50,7 +48,11 @@ fn vehicle_lookup_keeps_english_acronyms_and_protected_text() {
     ] {
         assert_eq!(render(source, 0, &HashMap::new()).text, source);
     }
-    assert_eq!(render("GAADI", 2, &HashMap::new()).text, "गाडी");
+    for source in ["GAADI", "GADI"] {
+        for mode in [0, 2] {
+            assert_eq!(render(source, mode, &HashMap::new()).text, "गाडी");
+        }
+    }
     assert_eq!(
         render("mero Gaadi office", 0, &HashMap::new()).text,
         "मेरो गाडी office"

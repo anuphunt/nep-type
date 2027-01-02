@@ -2486,6 +2486,38 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
 /// `finished`: whether the end of `source` ends its sentence. A keyboard hands over each word
 /// before the next one is typed, so for it the end is only where typing has got to.
 fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
+    context_after(source, mode, finished, false)
+}
+/// `context_until`, reading Nepali typed with Caps Lock in Nepali + EN as its small letters.
+/// `capitals` says that such a word came before the text, with only words in capitals since.
+fn context_after(source: &str, mode: u8, finished: bool, capitals: bool) -> Vec<Choice> {
+    if mode != 0 || !source.bytes().any(|b| b.is_ascii_uppercase()) {
+        return context_of(source, mode, finished);
+    }
+    let text: Vec<u16> = source.encode_utf16().collect();
+    let words = tokens(source);
+    let nepali = signals::caps_lock(&words, &text, capitals);
+    if !nepali.contains(&true) {
+        return context_of(source, mode, finished);
+    }
+    let mut small = text;
+    for (word, _) in words.iter().zip(&nepali).filter(|(_, nepali)| **nepali) {
+        for unit in &mut small[word.start..word.end] {
+            *unit += 32;
+        }
+    }
+    let mut choices = context_of(&String::from_utf16_lossy(&small), mode, finished);
+    for choice in &mut choices {
+        if let Some((word, _)) = words.iter().zip(&nepali).find(|(w, nepali)| **nepali && w.start == choice.token.start && w.end == choice.token.end) {
+            if choice.preferred == choice.token.text {
+                choice.preferred.clone_from(&word.text);
+            }
+            choice.token = word.clone();
+        }
+    }
+    choices
+}
+fn context_of(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
     struct Evidence {
         e: i32,
         n: i32,
@@ -4310,6 +4342,10 @@ pub struct Session {
     /// The last word committed was a number, so a unit after it (10 km) stays as typed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub after_number: bool,
+    /// The words just committed are Nepali typed with Caps Lock (MERO GHAR), so a short word in
+    /// capitals may be too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub capitals: bool,
     /// The word chosen before typing went on, as its Roman and what was picked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picked: Option<(String, String)>,
@@ -4577,7 +4613,7 @@ impl Session {
         } else {
             ""
         };
-        let Some(choice) = context_until(&(number.to_string() + &preceding.join(" ")), self.mode, finished).pop() else {
+        let Some(choice) = context_after(&(number.to_string() + &preceding.join(" ")), self.mode, finished, self.capitals && prefix.is_empty()).pop() else {
             return vec![self.roman.clone()];
         };
         let mut alternatives = contextual_candidates(&choice, self.mode);
@@ -4759,6 +4795,7 @@ impl Session {
         self.tail = 0;
         self.original = None;
         self.context.clear();
+        self.capitals = false;
         self.selection = 0;
         self.code_before_token = false;
         self.sentence_has_nepali = false;
@@ -4781,7 +4818,9 @@ impl Session {
         if let Some((prefix, word, suffix)) = parts.filter(|_| keep_context) {
             if !prefix.is_empty() {
                 self.context.clear();
+                self.capitals = false;
             }
+            self.capitals = suffix.is_empty() && signals::all_capitals(&word) && (self.capitals || signals::capitals_nepali(&word));
             if suffix.is_empty() {
                 self.context.push(word.clone());
                 if self.context.len() > 4 {
@@ -4796,6 +4835,7 @@ impl Session {
             self.sentence_has_nepali = !terminal && (self.sentence_has_nepali || native(&result));
         } else {
             self.context.clear();
+            self.capitals = false;
             self.sentence_has_nepali = false;
         }
         self.roman.clear();
@@ -4816,6 +4856,7 @@ impl Session {
             return false;
         }
         if !self.code_before_token && self.word_in(roman).is_some_and(|(_, word, _)| word == roman) {
+            self.capitals = signals::all_capitals(roman) && (self.capitals || signals::capitals_nepali(roman));
             self.context.push(roman.to_string());
             if self.context.len() > 4 {
                 self.context.remove(0);
@@ -4823,6 +4864,7 @@ impl Session {
             self.sentence_has_nepali |= native(text);
         } else {
             self.context.clear();
+            self.capitals = false;
             self.sentence_has_nepali = false;
         }
         self.after_number = false;

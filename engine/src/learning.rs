@@ -3,7 +3,7 @@
 //! A frontend stores the table as text on the device and passes it in with the
 //! current time. Nothing here reads a clock, a file or the network.
 use crate::my_words::MyWords;
-use crate::signals::{learned_key, AFTER, BEFORE};
+use crate::signals::{all_capitals, learned_key, AFTER, BEFORE};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -256,6 +256,10 @@ impl Table {
     pub fn pick_beside(&mut self, roman: &str, word: &str, mode: u8, picked: bool, now: i64, my_words: &MyWords) {
         if mode != 1 {
             let (roman, word) = word_parts(roman, word);
+            // Keeping a word in capitals says nothing about its small letters, which share its key.
+            if roman == word && roman.len() >= 2 && all_capitals(roman) {
+                return;
+            }
             if my_words.first(roman, mode, None).is_some() {
                 return;
             }

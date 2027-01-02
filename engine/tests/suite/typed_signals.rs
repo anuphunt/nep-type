@@ -433,3 +433,118 @@ fn a_stored_session_from_before_still_loads() {
     let reply = dispatch(&json!({"op": "session", "state": state, "mode": 2, "actions": [{"op": "append", "text": "r"}]})).unwrap();
     assert_eq!(reply["candidates"][0], "घर");
 }
+
+/// What a keyboard writes for words typed one after another, with the first choice each time.
+fn typed_words(text: &str, mode: u8) -> String {
+    let mut session = session(mode);
+    let words: Vec<String> = text
+        .split(' ')
+        .map(|word| {
+            for key in word.chars() {
+                session.append(&key.to_string());
+            }
+            session.commit(true, false).unwrap()
+        })
+        .collect();
+    words.join(" ")
+}
+
+#[test]
+fn capitals_for_breathy_letters_marks_and_clusters() {
+    first(
+        &[
+            ("suKa", "सुख"), ("muKh", "मुख"), ("baGh", "बाघ"), ("saPha", "सफा"), ("maJi", "माझी"), ("maCha", "माछा"), ("maCHa", "माछा"), ("paCHi", "पछि"),
+            ("kRpA", "कृपा"), ("pRthvI", "पृथ्वी"), ("aMgrejI", "अंग्रेजी"), ("priyaMka", "प्रियंका"), ("siMha", "सिंह"), ("duHkha", "दुःख"),
+            ("viGYAn", "विज्ञान"), ("viGyan", "विज्ञान"), ("tapAI", "तपाईं"), ("timIlAI", "तिमीलाई"), ("gharmA", "घरमा"),
+        ],
+        &BOTH,
+    );
+    let offered = |word: &str| [typed(word, 2), completions(word, 2)].concat();
+    assert!(offered("tapA").contains(&"तपाईं".to_string()), "{:?}", offered("tapA"));
+}
+
+#[test]
+fn a_slip_of_shift_or_caps_lock_is_the_word_in_small_letters() {
+    first(&[("saBai", "सबै"), ("ramRO", "राम्रो"), ("ramrO", "राम्रो"), ("mERO", "मेरो"), ("gHAR", "घर"), ("nEPAL", "नेपाल")], &BOTH);
+}
+
+#[test]
+fn names_with_the_new_capitals_stay() {
+    for word in [
+        "getKey", "userCount", "myBook", "webPage", "gitHub", "toJson", "onClick", "payPal", "userID", "chatAI", "minY", "endY", "maxY", "mailE", "gaId", "eSIM", "iOS",
+        "isNepali", "onNepaliDigits", "getDrawable", "kPa", "pKa", "naCl",
+    ] {
+        for mode in BOTH {
+            assert_eq!(render(word, mode), word);
+            assert_eq!(typed(word, mode)[0], word);
+        }
+    }
+}
+
+#[test]
+fn a_last_t_d_or_n_still_names_its_letter() {
+    first(&[("boarD", "बोर्ड"), ("boaT", "बोट"), ("paN", "पण")], &BOTH);
+}
+
+#[test]
+fn a_capital_t_or_d_at_the_start_moves_its_word_to_second_place() {
+    for mode in BOTH {
+        let nepali = |word: &str| typed(word, mode).into_iter().filter(|c| core::native(c)).take(2).collect::<Vec<_>>();
+        assert_eq!(nepali("Tal"), ["तल", "टल"]);
+        assert_eq!(nepali("Dar"), ["दर", "डर"]);
+        for word in ["Mero", "Timi", "Nepal", "Dipak", "Dhanyabad"] {
+            assert_eq!(nepali(word)[0], nepali(&word.to_lowercase())[0]);
+        }
+    }
+}
+
+#[test]
+fn nepali_typed_with_caps_lock_is_nepali() {
+    let cases = [
+        ("MERO GHAR RAMRO CHHA", "मेरो घर राम्रो छ"), ("NEPAL", "नेपाल"), ("KATHMANDU", "काठमाडौं"), ("NEPALMA", "नेपालमा"), ("MERO OFFICE MA CHHA", "मेरो OFFICE मा छ"),
+        ("MA GHAR", "MA घर"), ("NEPAL SEE", "नेपाल SEE"), ("NEPAL NPL", "नेपाल NPL"), ("MERO KTM", "मेरो KTM"), ("MERO ATM HARAYO", "मेरो ATM हरायो"),
+        ("ONCOLOGY DEPARTMENT", "ONCOLOGY DEPARTMENT"), ("TEACHER ACCREDITATION COUNCIL", "TEACHER ACCREDITATION COUNCIL"), ("AQUA PARK", "AQUA PARK"),
+        ("UNDERSECRETARY AUTOPILOT", "UNDERSECRETARY AUTOPILOT"), ("DALE CARNEGIE", "DALE CARNEGIE"), ("NEPAL CEE RESULT", "नेपाल CEE RESULT"), ("NEPAL JEE", "नेपाल JEE"),
+        ("NEPAL IVF CENTER", "नेपाल IVF CENTER"), ("POKHARA KM", "पोखरा KM"), ("POKHARA PET SHOP", "पोखरा PET SHOP"), ("NEPAL MAN", "नेपाल MAN"), ("KATHMANDU UNI", "काठमाडौं UNI"),
+        ("I AM GOING HOME", "I AM GOING HOME"), ("SALE OPEN NOW", "SALE OPEN NOW"),
+    ];
+    for (roman, wanted) in cases {
+        assert_eq!(render(roman, 0), wanted, "document {roman}");
+        assert_eq!(typed_words(roman, 0), wanted, "keyboard {roman}");
+    }
+    let run = "GHAR MA KO CHA RA HO";
+    assert_eq!(render(run, 0), typed_words(run, 0));
+    assert!(core::native(typed_words(run, 0).split(' ').next_back().unwrap()));
+    for word in ["NATO", "FIFA", "NASA", "NEPSE", "SEBON", "SAARC", "UNESCO", "KTM", "NEA", "UML", "PM", "TV", "OK", "MA"] {
+        assert_eq!(render(word, 0), word);
+        assert_eq!(typed(word, 0)[0], word);
+    }
+    assert!(typed("NEPAL", 0).contains(&"NEPAL".to_string()));
+    for before in ["GHAR,", "GHAR!", "ghar"] {
+        let mut session = session(0);
+        session.append(before);
+        session.commit(true, false);
+        session.append("MA");
+        assert_eq!(session.candidates()[0], "MA", "after {before}");
+        assert_eq!(render(&format!("{before} MA"), 0).split(' ').next_back(), Some("MA"), "after {before}");
+    }
+}
+
+#[test]
+fn a_short_form_keeps_its_letters_before_an_ending_in_capitals() {
+    text(&[("TUKI", "टुकी"), ("TULE", "तुले"), ("CSKO", "कसको")], &[2]);
+    text(&[("TVMA", "TVमा"), ("USAMA", "USAमा"), ("ATMBATA", "ATMबाट"), ("IDLE", "IDLE"), ("USMA", "USMA"), ("UNKI", "UNKI")], &[0]);
+}
+
+#[test]
+fn keeping_capitals_teaches_nothing() {
+    let mut table = learning::Table::default();
+    for _ in 0..3 {
+        table.pick_in("NEPAL", "NEPAL", 0, true, 1_800_000_000);
+    }
+    assert!(table.preferences().is_empty());
+    for _ in 0..2 {
+        table.pick_in("KAM", "कम", 0, true, 1_800_000_000);
+    }
+    assert_eq!(table.preferences().get("kam").map(String::as_str), Some("कम"));
+}
