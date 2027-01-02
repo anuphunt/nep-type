@@ -183,6 +183,19 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(html.indexOf('id="web-pad"') < html.indexOf('id="downloads"'));
     assert.ok(!html.includes('class="hero-visual"'));
     assert.ok(!html.includes('<!-- HOME_DOWNLOADS -->'));
+    const heading = locale === 'ne' ? 'अनलाइन नेपाली टाइपिङ।' : 'Nepali typing online.';
+    const title = locale === 'ne' ? 'नेपाली टाइपिङ अनलाइन – नेपाली युनिकोड किबोर्ड | NepType' : 'Nepali Typing Online – Unicode Nepali Keyboard | NepType';
+    assert.ok(html.includes(`<title>${title}</title>`), `${pathname}: Unicode keyboard title`);
+    assert.ok(html.includes(`<h1 data-copy="headline">${heading}</h1>`), `${pathname}: homepage heading`);
+    assert.ok(html.includes(`property="og:title" content="${title}"`), `${pathname}: social title matches`);
+    const keyboardHelp = html.match(/<h2 id="keyboard-choice-title">[\s\S]*?<\/section>/)?.[0];
+    assert.ok(keyboardHelp, `${pathname}: visible keyboard comparison`);
+    assert.ok(html.indexOf('id="web-pad"') < html.indexOf('id="keyboard-choice-title"'));
+    const options = locale === 'ne' ? ['रोमन नेपाली', 'परम्परागत नेपाली किबोर्ड (Traditional)', 'उपकरणमै भएको किबोर्ड'] : ['Roman Nepali', 'Traditional Nepali', 'Built-in device keyboards'];
+    for (const option of options) assert.ok(keyboardHelp.includes(`<h3>${option}</h3>`));
+    const prefix = locale === 'ne' ? '/ne' : '';
+    for (const slug of ['iphone', 'android', 'typing-guide']) assert.ok(keyboardHelp.includes(`href="${prefix}/${slug}/"`), `${pathname}: comparison links to localized ${slug}`);
+
     assert.equal(matches(html, /data-platform-card=/g).length,5);
     assert.match(html, /<section id="downloads"[^>]*>[\s\S]*<h2 id="downloads-title">/);
     assert.ok(!html.includes('class="desktop-downloads'));
@@ -197,7 +210,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   }
   assert.match(documents.get('/mac/'), /property="og:image" content="https:\/\/neptype.com\/assets\/neptype-mac.png"/);
   const home = documents.get('/');
-  assert.match(home, /Type Nepali online/);
+  assert.match(home, /Nepali typing online/);
   assert.match(home, /How to type Nepali with English letters/);
   assert.ok(graph(home).some(entity => entity['@type'] === 'WebApplication'));
   assert.ok(!graph(documents.get('/privacy/')).some(entity => /Application$/.test(entity['@type'])));
