@@ -1,0 +1,2496 @@
+diff -ruN a/engine/Cargo.lock b/engine/Cargo.lock
+--- a/engine/Cargo.lock	2027-01-01 16:01:43
++++ b/engine/Cargo.lock	2027-01-02 11:43:33
+@@ -3,6 +3,18 @@
+ version = 4
+ 
+ [[package]]
++name = "adler2"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
++
++[[package]]
++name = "adler32furious"
++version = "0.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "50728490b66730cd4c31f60e94bcc7e28cbbecd088a0896fa4356eae549dbcaf"
++
++[[package]]
+ name = "aho-corasick"
+ version = "1.1.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -42,6 +54,15 @@
+ ]
+ 
+ [[package]]
++name = "crc32fast"
++version = "1.5.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
++dependencies = [
++ "cfg-if",
++]
++
++[[package]]
+ name = "crypto-common"
+ version = "0.1.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -115,6 +136,18 @@
+ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+ 
+ [[package]]
++name = "flate2"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7"
++dependencies = [
++ "crc32fast",
++ "miniz_oxide",
++ "sirocco",
++ "zlib-rs",
++]
++
++[[package]]
+ name = "generic-array"
+ version = "0.14.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -143,10 +176,21 @@
+ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+ 
+ [[package]]
++name = "miniz_oxide"
++version = "0.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
++dependencies = [
++ "adler2",
++ "simd-adler32",
++]
++
++[[package]]
+ name = "neptype-engine"
+ version = "0.2.0"
+ dependencies = [
+  "ed25519-dalek",
++ "flate2",
+  "neptype-engine",
+  "regex",
+  "serde",
+@@ -286,6 +330,22 @@
+ checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+ 
+ [[package]]
++name = "simd-adler32"
++version = "0.3.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
++
++[[package]]
++name = "sirocco"
++version = "0.4.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab"
++dependencies = [
++ "adler32furious",
++ "crc32fast",
++]
++
++[[package]]
+ name = "subtle"
+ version = "2.6.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -395,6 +455,12 @@
+ dependencies = [
+  "unicode-ident",
+ ]
++
++[[package]]
++name = "zlib-rs"
++version = "0.6.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
+ 
+ [[package]]
+ name = "zmij"
+diff -ruN a/engine/Cargo.toml b/engine/Cargo.toml
+--- a/engine/Cargo.toml	2027-01-01 16:01:43
++++ b/engine/Cargo.toml	2027-01-02 11:43:33
+@@ -24,6 +24,7 @@
+ 
+ [dependencies]
+ regex = "1"
++flate2 = "1"
+ serde = {version = "1", features = ["derive"]}
+ serde_json = "1"
+ sha2 = "0.10"
+diff -ruN a/engine/src/core.rs b/engine/src/core.rs
+--- a/engine/src/core.rs	2027-01-01 16:01:43
++++ b/engine/src/core.rs	2027-01-02 11:43:33
+@@ -1,5 +1,4 @@
+ use crate::{dictionary::Dictionaries, fallback};
+-use regex::Regex;
+ use serde::{Deserialize, Serialize};
+ use std::{
+     collections::{HashMap, HashSet},
+@@ -50,38 +49,190 @@
+ }
+ use crate::my_words::MyWords;
+ use crate::signals::{self, keeps_inner_capital};
++#[inline]
++fn tok_alpha(b: u8) -> bool { b.is_ascii_alphabetic() }
++#[inline]
++fn tok_digit(b: u8) -> bool { b.is_ascii_digit() }
++#[inline]
++fn tok_word(b: u8) -> bool { b.is_ascii_alphanumeric() || b == b'_' }
++#[inline]
++fn tok_path(b: u8) -> bool { b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-') }
++#[inline]
++fn tok_id_start(b: u8) -> bool { b.is_ascii_alphabetic() || b == b'_' }
++#[inline]
++fn tok_url_prefix(bytes: &[u8], i: usize, lit: &[u8]) -> bool {
++    bytes.len() - i >= lit.len() && bytes[i..i + lit.len()].eq_ignore_ascii_case(lit)
++}
++/// Match the tokenizer regex alternatives at byte offset `i`, in their stated order.
++fn token_at(source: &str, bytes: &[u8], i: usize) -> Option<usize> {
++    let n = bytes.len();
++    let b = bytes[i];
++    if b == b'`' {
++        if n - i >= 3 && &bytes[i..i + 3] == b"```" {
++            let rest = &bytes[i + 3..];
++            for k in 0..rest.len().saturating_sub(2) {
++                if &rest[k..k + 3] == b"```" { return Some(i + 3 + k + 3); }
++            }
++            return Some(n);
++        }
++        let mut j = i + 1;
++        while j < n && bytes[j] != b'`' && bytes[j] != b'\n' { j += 1; }
++        if j < n && bytes[j] == b'`' { return Some(j + 1); }
++        return Some(j);
++    }
++    // URL or email (case-insensitive scheme/host prefix).
++    let mut url_prefix = 0usize;
++    if tok_url_prefix(bytes, i, b"https://") {
++        url_prefix = 8;
++    } else if tok_url_prefix(bytes, i, b"http://") {
++        url_prefix = 7;
++    } else if tok_url_prefix(bytes, i, b"www.") {
++        url_prefix = 4;
++    }
++    if url_prefix > 0 && i + url_prefix < n {
++        let mut j = i + url_prefix;
++        let mut first = true;
++        while j < n {
++            let ch = source[j..].chars().next().unwrap();
++            if ch.is_whitespace() { break; }
++            first = false;
++            j += ch.len_utf8();
++        }
++        if !first { return Some(j); }
++    }
++    if tok_word(b) || matches!(b, b'.' | b'%' | b'+' | b'-') {
++        let mut local = i;
++        while local < n && (tok_word(bytes[local]) || matches!(bytes[local], b'.' | b'%' | b'+' | b'-')) { local += 1; }
++        if local < n && bytes[local] == b'@' && local + 1 < n {
++            let ds = local + 1;
++            let mut de = ds;
++            while de < n && (bytes[de].is_ascii_alphanumeric() || bytes[de] == b'.' || bytes[de] == b'-') { de += 1; }
++            if de > ds {
++                // Greedy domain backtracks to the last dot followed by at least two letters.
++                for d in (ds + 1..de).rev() {
++                    if bytes[d] == b'.' && d + 2 < de && tok_alpha(bytes[d + 1]) && tok_alpha(bytes[d + 2]) {
++                        let mut e = d + 1;
++                        while e < n && tok_alpha(bytes[e]) { e += 1; }
++                        return Some(e);
++                    }
++                }
++            }
++        }
++    }
++    // Path with at least one slash and a following segment.
++    if tok_path(b) {
++        let mut j = i;
++        while j < n && tok_path(bytes[j]) { j += 1; }
++        if j < n && bytes[j] == b'/' {
++            let mut best = None;
++            while j < n && bytes[j] == b'/' {
++                let mut m = j + 1;
++                while m < n && tok_path(bytes[m]) { m += 1; }
++                if m > j + 1 {
++                    best = Some(m);
++                    j = m;
++                } else {
++                    break;
++                }
++            }
++            if let Some(end) = best { return Some(end); }
++        }
++    }
++    // Dotted identifier.
++    if tok_id_start(b) {
++        let mut j = i + 1;
++        while j < n && tok_word(bytes[j]) { j += 1; }
++        let mut best = None;
++        while j < n && bytes[j] == b'.' && j + 1 < n && tok_id_start(bytes[j + 1]) {
++            j += 1;
++            while j < n && tok_word(bytes[j]) { j += 1; }
++            best = Some(j);
++        }
++        if let Some(end) = best { return Some(end); }
++    }
++    // Mixed letters and digits/underscore, or digits then letters.
++    if tok_word(b) {
++        let mut j = i;
++        while j < n && tok_word(bytes[j]) { j += 1; }
++        if tok_id_start(b) {
++            if bytes[i + 1..j].iter().any(|&x| tok_digit(x) || x == b'_') { return Some(j); }
++        } else {
++            let mut k = i;
++            while k < n && tok_digit(bytes[k]) { k += 1; }
++            if k < j { return Some(j); }
++        }
++    }
++    // lowerCamelCase.
++    if b.is_ascii_lowercase() {
++        let mut j = i;
++        while j < n && bytes[j].is_ascii_lowercase() { j += 1; }
++        if j < n && bytes[j].is_ascii_uppercase() {
++            j += 1;
++            while j < n && tok_alpha(bytes[j]) { j += 1; }
++            return Some(j);
++        }
++    }
++    // Letters joined by an apostrophe, underscore or hyphen.
++    if tok_alpha(b) {
++        let mut j = i;
++        while j < n && tok_alpha(bytes[j]) { j += 1; }
++        let mut joined = false;
++        loop {
++            if j < n && matches!(bytes[j], b'\'' | b'_' | b'-') && j + 1 < n && tok_alpha(bytes[j + 1]) {
++                j += 2;
++                while j < n && tok_alpha(bytes[j]) { j += 1; }
++                joined = true;
++            } else if j + 3 <= n && &bytes[j..j + 3] == "’".as_bytes() && j + 3 < n && tok_alpha(bytes[j + 3]) {
++                j += 4;
++                while j < n && tok_alpha(bytes[j]) { j += 1; }
++                joined = true;
++            } else { break; }
++        }
++        if joined { return Some(j); }
++        return Some(j);
++    }
++    None
++}
++fn next_token_match(source: &str, from: usize) -> Option<(usize, usize)> {
++    let bytes = source.as_bytes();
++    let mut i = from;
++    while i < bytes.len() {
++        if let Some(end) = token_at(source, bytes, i) { return Some((i, end)); }
++        let b = bytes[i];
++        i += if b < 128 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 };
++    }
++    None
++}
+ pub fn tokens(source: &str) -> Vec<Token> {
+-    static RE: OnceLock<Regex> = OnceLock::new();
+-    let re=RE.get_or_init(||Regex::new(r#"(?s:```(?:.*?```|.*\z))|(?i:https?://[^\s]+|www\.[^\s]+|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})|(?m:`[^`\n]*(?:`|$))|(?:[A-Za-z0-9._~\-]+/)+[A-Za-z0-9._~\-]+|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+|(?:[A-Za-z_][A-Za-z0-9_]*[0-9_][A-Za-z0-9_]*|[0-9]+[A-Za-z_][A-Za-z0-9_]*)|[a-z]+[A-Z][A-Za-z]*|[A-Za-z]+(?:['’_-][A-Za-z]+)+|[A-Za-z]+"#).unwrap());
++    let mut out = Vec::new();
++    let mut at = 0usize;
+     let mut byte = 0;
+     let mut offset = 0;
+-    re.find_iter(source)
+-        .flat_map(|m| {
+-            offset += units(&source[byte..m.start()]);
+-            let start = offset;
+-            let text = m.as_str();
+-            offset += units(text);
+-            byte = m.end();
+-            if let Some(words) = signals::joined_words(source, m.start(), text) {
+-                return words
+-                    .into_iter()
+-                    .map(|(at, word)| Token { text: word.into(), start: start + at, end: start + at + word.len(), literal: false })
+-                    .collect::<Vec<_>>();
+-            }
+-            let mixed = keeps_inner_capital(text) || source[..m.start()].ends_with('@');
+-            vec![Token {
+-                text: text.into(),
+-                start,
+-                end: offset,
+-                literal: mixed
+-                    || text.contains("://")
+-                    || text.to_lowercase().starts_with("www.")
+-                    || text
+-                        .chars()
+-                        .any(|c| "@`'’-_./".contains(c) || c.is_numeric()),
+-            }]
+-        })
+-        .collect()
++    while let Some((start_at, end_at)) = next_token_match(source, at) {
++        offset += units(&source[byte..start_at]);
++        let start = offset;
++        let text = &source[start_at..end_at];
++        offset += units(text);
++        byte = end_at;
++        at = end_at;
++        if let Some(words) = signals::joined_words(source, start_at, text) {
++            out.extend(words.into_iter().map(|(at, word)| Token { text: word.into(), start: start + at, end: start + at + word.len(), literal: false }));
++            continue;
++        }
++        let mixed = keeps_inner_capital(text) || source[..start_at].ends_with('@');
++        out.push(Token {
++            text: text.into(),
++            start,
++            end: offset,
++            literal: mixed
++                || text.contains("://")
++                || text.to_lowercase().starts_with("www.")
++                || text
++                    .chars()
++                    .any(|c| "@`'’-_./".contains(c) || c.is_numeric()),
++        });
++    }
++    out
+ }
+ pub fn phonetic(input: &str) -> String {
+     let consonants = [
+@@ -4619,7 +4770,22 @@
+             out.insert(out.len().min(1), choice);
+         }
+         out.push(self.roman.clone());
+-        unique(out)
++        let mut out = unique(out);
++        // Experimental word-only speller: apply only to standalone ASCII words in this path;
++        // never to mixed/sentence rendering (document uses the context path instead).
++        if self.mode == 2 && prefix.is_empty() && suffix.is_empty() && self.roman == self.roman.to_lowercase()
++            && std::env::var_os("NEPTYPE_RAW_ENGINE").is_none() {
++            let key = self.roman.to_lowercase();
++            let promoted = crate::strict::promote(&key, &out)
++                .or_else(|| crate::speller::promote(&key, &out));
++            if let Some(top) = promoted {
++                let ct = crate::speller::clean_for_gate(&top);
++                let mut merged = vec![top];
++                for w in out { if crate::speller::clean_for_gate(&w) != ct { merged.push(w); } }
++                out = merged;
++            }
++        }
++        out
+     }
+     /// Replaces the learned words. Entries outside the limits are dropped.
+     pub fn set_learned(&mut self, values: HashMap<String, String>) {
+diff -ruN a/engine/src/dictionary.rs b/engine/src/dictionary.rs
+--- a/engine/src/dictionary.rs	2027-01-01 16:01:43
++++ b/engine/src/dictionary.rs	2027-01-02 11:43:33
+@@ -48,6 +48,11 @@
+         bytes: usize,
+         id: String,
+     }
++    // Shadow audit build only: allow an experiment pack named by the environment.
++    if let (Ok(bytes), Ok(want_id)) = (std::env::var("NEPTYPE_SHADOW_PACK_BYTES"), std::env::var("NEPTYPE_SHADOW_PACK_ID")) {
++        let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
++        return data.len() == bytes.parse::<usize>().unwrap_or(usize::MAX) && data.starts_with(b"NEPTYPE3") && id == want_id;
++    }
+     let Ok(expected) = serde_json::from_str::<Identity>(MANIFEST) else { return false };
+     let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
+     data.len() == expected.bytes && data.starts_with(b"NEPTYPE3") && id == expected.id
+@@ -94,11 +99,30 @@
+ /// built by scripts/build-english-nepali.py.
+ pub static ENGLISH_NEPALI: &str = include_str!("../data/english-nepali.tsv");
+ pub fn english_nepali(key: &str) -> Option<&'static str> {
+-    static WORDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+-    WORDS
+-        .get_or_init(|| ENGLISH_NEPALI.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).collect())
+-        .get(key)
+-        .copied()
++    static WORDS: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
++    let words = WORDS.get_or_init(|| {
++        let data = ENGLISH_NEPALI.as_bytes();
++        let mut out = Vec::with_capacity(43_000);
++        let mut start = 0usize;
++        while start < data.len() {
++            let end = data[start..].iter().position(|&b| b == b'\n').map_or(data.len(), |k| start + k);
++            let line = &data[start..end];
++            start = end + 1;
++            if line.is_empty() || line[0] == b'#' { continue; }
++            if let Some(tab) = line.iter().position(|&b| b == b'\t') {
++                // Both slices come from the embedded, checked UTF-8 file and cut at ASCII bytes.
++                let (k, v) = unsafe {
++                    (std::str::from_utf8_unchecked(&line[..tab]), std::str::from_utf8_unchecked(&line[tab + 1..]))
++                };
++                out.push((k, v));
++            }
++        }
++        out
++    });
++    words
++        .binary_search_by(|(k, _)| (*k).cmp(key))
++        .ok()
++        .map(|i| words[i].1)
+ }
+ /// Hindi and other non-Nepali words that are never suggested; written by
+ /// scripts/build-trusted-wordlist.py. NepType works only with Nepali.
+@@ -168,6 +192,22 @@
+         assert!(shift < usize::BITS as usize, "Oversized dictionary integer");
+     }
+ }
++fn pool_log(kind: &str, text: &str) {
++    use std::io::Write as _;
++    static LOG: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> = std::sync::OnceLock::new();
++    let log = LOG.get_or_init(|| {
++        std::env::var_os("NEPTYPE_POOL_LOG").and_then(|p| {
++            let mut name = p.into_string().ok()?;
++            name.push_str(&format!(".{}", std::process::id()));
++            std::fs::OpenOptions::new().create(true).append(true).open(name).ok()
++        }).map(std::sync::Mutex::new)
++    });
++    if let Some(file) = log {
++        if let Ok(mut f) = file.lock() {
++            let _ = writeln!(f, "{kind}\t{text}");
++        }
++    }
++}
+ impl Dictionaries {
+     pub fn shared() -> &'static Self {
+         static DATA: OnceLock<Dictionaries> = OnceLock::new();
+@@ -248,10 +288,10 @@
+     fn trusted_lines() -> &'static [u32] {
+         static LINES: OnceLock<Vec<u32>> = OnceLock::new();
+         LINES.get_or_init(|| {
+-            let mut at = 0;
+-            let mut lines = Vec::new();
+-            for line in TRUSTED.split_inclusive('\n') {
+-                if !(at == 0 && line.starts_with('#')) {
++            let mut at = 0usize;
++            let mut lines = Vec::with_capacity(110_000);
++            for line in TRUSTED.as_bytes().split_inclusive(|&b| b == b'\n') {
++                if !(at == 0 && line.starts_with(b"#")) {
+                     lines.push(at as u32);
+                 }
+                 at += line.len();
+@@ -276,7 +316,19 @@
+     /// Nepali-looking word that the larger English list also contains.
+     pub fn english_common(&self, key: &str) -> bool {
+         static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+-        let words = WORDS.get_or_init(|| ENGLISH_COMMON.lines().filter(|l| !l.starts_with('#')).collect());
++        let words = WORDS.get_or_init(|| {
++            let data = ENGLISH_COMMON.as_bytes();
++            let mut out = Vec::with_capacity(40_300);
++            let mut start = 0usize;
++            while start < data.len() {
++                let end = data[start..].iter().position(|&b| b == b'\n').map_or(data.len(), |k| start + k);
++                let line = &data[start..end];
++                start = end + 1;
++                if line.is_empty() || line[0] == b'#' { continue; }
++                out.push(unsafe { std::str::from_utf8_unchecked(line) });
++            }
++            out
++        });
+         words.binary_search(&key).is_ok()
+     }
+     /// Whether Nepali + EN keeps `key` in Roman letters whatever words are around it: a common
+@@ -344,6 +396,10 @@
+         }
+         String::from_utf8(value).expect("UTF-8 dictionary spelling")
+     }
++    /// Experimental speller gate: whether the word is a reviewed spelling.
++    pub fn is_reviewed(&self, word: &str) -> bool {
++        self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok()
++    }
+     /// The first inventory spelling that is not before `target` in byte order.
+     fn spelling_from(&self, target: &[u8]) -> Option<Vec<u8>> {
+         let pool = self.pool;
+@@ -381,18 +437,54 @@
+     }
+     /// Whether `word` is a spelling in the inventory.
+     pub fn spelled(&self, word: &str) -> bool {
+-        self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok()
+-            || (!held_out(word) && self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes()))
++        if self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok() {
++            return true;
++        }
++        if held_out(word) {
++            return false;
++        }
++        let hit = self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes());
++        if hit {
++            pool_log("S", word);
++        }
++        hit
+     }
+     /// Whether any inventory spelling starts with `prefix`.
+     pub fn spelling_starts(&self, prefix: &str) -> bool {
+         let at = self.reviewed.partition_point(|w| w.as_str() < prefix);
+-        self.reviewed.get(at).is_some_and(|w| w.starts_with(prefix)) || self.spelling_from(prefix.as_bytes()).is_some_and(|found| found.starts_with(prefix.as_bytes()))
++        if self.reviewed.get(at).is_some_and(|w| w.starts_with(prefix)) {
++            return true;
++        }
++        if let Some(found) = self.spelling_from(prefix.as_bytes()) {
++            if found.starts_with(prefix.as_bytes()) {
++                if let Ok(text) = std::str::from_utf8(&found) {
++                    pool_log("P", text);
++                }
++                return true;
++            }
++        }
++        false
+     }
+     fn lookup(&self, key: &str, data: &[u8]) -> Vec<String> {
+         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+             return vec![];
+         }
++        {
++            use std::io::Write as _;
++            static LOG: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> = std::sync::OnceLock::new();
++            let log = LOG.get_or_init(|| {
++                std::env::var_os("NEPTYPE_LOOKUP_LOG").and_then(|p| {
++                    let mut name = p.into_string().ok()?;
++                    name.push_str(&format!(".{}", std::process::id()));
++                    std::fs::OpenOptions::new().create(true).append(true).open(name).ok()
++                }).map(std::sync::Mutex::new)
++            });
++            if let Some(file) = log {
++                if let Ok(mut f) = file.lock() {
++                    let _ = writeln!(f, "{key}");
++                }
++            }
++        }
+         let count = u32at(data, 0);
+         let base = 4 + count * 4;
+         let block_key = |i: usize| {
+@@ -461,6 +553,51 @@
+         values.retain(|v| !non_nepali(v) && !held_out(v));
+         values
+     }
++    /// Stream only the Roman keys of the embedded rows, skipping spelling decoding.
++    pub fn visit_row_keys(&self, typos: bool, mut visit: impl FnMut(&str)) {
++        let data = if typos { self.aliases } else { self.aksh };
++        let blocks = u32at(data, 0);
++        let mut at = 4 + blocks * 4;
++        let mut key = Vec::new();
++        while at < data.len() {
++            let prefix = varint(data, &mut at);
++            let len = varint(data, &mut at);
++            key.truncate(prefix);
++            key.extend_from_slice(&data[at..at + len]);
++            at += len;
++            let count = varint(data, &mut at);
++            for _ in 0..count { varint(data, &mut at); }
++            visit(std::str::from_utf8(&key).unwrap());
++        }
++    }
++    /// Raw inventory spellings for a Roman key, without language filtering.
++    pub fn aksh_raw(&self, key: &str) -> Vec<String> {
++        self.lookup(key, self.aksh)
++    }
++
++    /// Reconstruct the Roman key of Aksharantar row `idx` into `out`.
++    /// Rows are stored in 64-row restart blocks, so this walks at most 64 rows.
++    pub fn aksh_key_into(&self, idx: usize, out: &mut Vec<u8>) {
++        let data = self.aksh;
++        let blocks = u32at(data, 0);
++        let block = idx / 64;
++        debug_assert!(block < blocks);
++        let row = idx % 64;
++        let base = 4 + blocks * 4;
++        let mut at = base + u32at(data, 4 + block * 4);
++        out.clear();
++        for r in 0..=row {
++            let prefix = varint(data, &mut at);
++            let len = varint(data, &mut at);
++            out.truncate(prefix);
++            out.extend_from_slice(&data[at..at + len]);
++            at += len;
++            let count = varint(data, &mut at);
++            for _ in 0..count { varint(data, &mut at); }
++            if r == row { break; }
++        }
++    }
++
+     /// Stream the embedded rows for exhaustive source verification without
+     /// materializing the 29 million Roman keys in memory.
+     pub fn visit_rows(&self, typos: bool, mut visit: impl FnMut(&str, &[String])) {
+diff -ruN a/engine/src/ffi.rs b/engine/src/ffi.rs
+--- a/engine/src/ffi.rs	2027-01-01 16:01:43
++++ b/engine/src/ffi.rs	2027-01-02 11:43:33
+@@ -235,8 +235,10 @@
+     } else if selected.is_some() {
+         return std::ptr::null_mut();
+     }
++    let rendered_text = composer.rendered_from(choices).text;
++    let rendered_text = crate::sentence::join_postpositions(&rendered_text, text);
+     result(
+-        composer.rendered_from(choices).text,
++        rendered_text,
+         token.as_ref().map(|t| t.text.clone()).unwrap_or_default(),
+         token.as_ref().map(|t| t.start as i32).unwrap_or(-1),
+         token.map(|t| (t.end - t.start) as i32).unwrap_or(0),
+diff -ruN a/engine/src/freq.rs b/engine/src/freq.rs
+--- a/engine/src/freq.rs	1970-01-01 05:30:00
++++ b/engine/src/freq.rs	2027-01-02 11:43:33
+@@ -0,0 +1,165 @@
++//! Compact union lexicon table: full-train corpus frequency, Aksharantar count,
++//! unigram LM count, trusted count, reviewed flag and English-key flag,
++//! front-coded in sorted order, split into independently zlib-compressed blocks
++//! with a small compressed block index so startup loads no table besides the index.
++use std::io::Read;
++use std::sync::{Mutex, OnceLock};
++use flate2::read::ZlibDecoder;
++
++const BLOCK: usize = 1024;
++const PACKED: &[u8] = include_bytes!("../data/lex.bin.zlib");
++const CACHE_BLOCKS: usize = 128;
++
++struct Block {
++    first: String,
++    off: usize,
++    zlen: usize,
++}
++
++struct CachedBlock {
++    keys: Vec<u8>,
++    offsets: Vec<u32>,
++    rows: Vec<Row>,
++}
++
++struct Table {
++    data: &'static [u8],
++    blocks: Vec<Block>,
++    cache: Mutex<Vec<(usize, CachedBlock)>>,
++}
++
++/// One lexicon row.
++#[derive(Clone, Copy, Default)]
++pub struct Row {
++    pub f: u32,
++    pub ak: u32,
++    pub lm: u32,
++    pub tr: u32,
++    pub rev: bool,
++    pub eng: bool,
++}
++
++fn u32at(d: &[u8], at: usize) -> usize {
++    u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]) as usize
++}
++
++fn varint(data: &[u8], at: &mut usize) -> usize {
++    let (mut v, mut sh) = (0usize, 0);
++    loop {
++        let b = data[*at];
++        *at += 1;
++        v |= ((b & 127) as usize) << sh;
++        if b < 128 { return v; }
++        sh += 7;
++    }
++}
++
++fn load() -> Table {
++    assert!(PACKED.len() > 12 && &PACKED[..4] == b"LEX2", "lexicon table");
++    let nblocks = u32at(PACKED, 4);
++    let zidx_len = u32at(PACKED, 8);
++    let idx_start = 12usize;
++    let data_start = idx_start + zidx_len;
++    let mut idx = Vec::with_capacity(100_000);
++    ZlibDecoder::new(&PACKED[idx_start..data_start]).read_to_end(&mut idx).expect("lexicon index");
++    let mut at = 4usize; // raw index starts with its own block count
++    let mut blocks = Vec::with_capacity(nblocks);
++    for _ in 0..nblocks {
++        let off = u32at(&idx, at); at += 4;
++        let zlen = u32at(&idx, at); at += 4;
++        let wlen = u16::from_le_bytes([idx[at], idx[at + 1]]) as usize; at += 2;
++        let first = String::from_utf8_lossy(&idx[at..at + wlen]).into_owned();
++        at += wlen;
++        blocks.push(Block { first, off: data_start + off, zlen });
++    }
++    Table { data: PACKED, blocks, cache: Mutex::new(Vec::with_capacity(CACHE_BLOCKS)) }
++}
++
++fn shared() -> &'static Table {
++    static TABLE: OnceLock<Table> = OnceLock::new();
++    TABLE.get_or_init(load)
++}
++
++fn parse_row(data: &[u8], at: &mut usize) -> Row {
++    let f = varint(data, at) as u32;
++    let ak = varint(data, at) as u32;
++    let lm = varint(data, at) as u32;
++    let tr = varint(data, at) as u32;
++    let rev = varint(data, at) != 0;
++    let eng = varint(data, at) != 0;
++    Row { f, ak, lm, tr, rev, eng }
++}
++
++/// Full lexicon row for `word` (all zero when absent).
++pub fn row(word: &str) -> Row {
++    let table = shared();
++    if table.blocks.is_empty() { return Row::default(); }
++    let idx = table.blocks.partition_point(|b| b.first.as_str() <= word).saturating_sub(1);
++    let block = &table.blocks[idx];
++    let mut cache = table.cache.lock().unwrap();
++    let pos = match cache.iter().position(|(i, _)| *i == idx) {
++        Some(p) => p,
++        None => {
++            let src = &table.data[block.off..block.off + block.zlen];
++            let mut out = Vec::with_capacity(BLOCK * 24);
++            ZlibDecoder::new(src).read_to_end(&mut out).expect("lexicon block");
++            let mut keys: Vec<u8> = Vec::with_capacity(BLOCK * 16);
++            let mut offsets: Vec<u32> = Vec::with_capacity(BLOCK + 1);
++            offsets.push(0);
++            let mut rows: Vec<Row> = Vec::with_capacity(BLOCK);
++            let mut at = 0usize;
++            let mut prev: Vec<u8> = Vec::with_capacity(96);
++            for _ in 0..BLOCK {
++                if at >= out.len() { break; }
++                let pre = varint(&out, &mut at);
++                let len = varint(&out, &mut at);
++                prev.truncate(pre);
++                prev.extend_from_slice(&out[at..at + len]);
++                at += len;
++                let r = parse_row(&out, &mut at);
++                keys.extend_from_slice(&prev);
++                offsets.push(keys.len() as u32);
++                rows.push(r);
++            }
++            if cache.len() == CACHE_BLOCKS { cache.remove(0); }
++            cache.push((idx, CachedBlock { keys, offsets, rows }));
++            cache.len() - 1
++        }
++    };
++    let cb = &cache[pos].1;
++    let needle = word.as_bytes();
++    let mut lo = 0usize;
++    let mut hi = cb.rows.len();
++    while lo < hi {
++        let mid = (lo + hi) / 2;
++        let from = cb.offsets[mid] as usize;
++        let to = cb.offsets[mid + 1] as usize;
++        match cb.keys[from..to].cmp(needle) {
++            std::cmp::Ordering::Less => lo = mid + 1,
++            std::cmp::Ordering::Greater => hi = mid,
++            std::cmp::Ordering::Equal => return cb.rows[mid],
++        }
++    }
++    Row::default()
++}
++
++/// (full-train corpus count, Aksharantar count, unigram count, trusted count, reviewed, english key)
++pub fn get(word: &str) -> (u32, u32, u32, u32, bool, bool) {
++    let r = row(word);
++    (r.f, r.ak, r.lm, r.tr, r.rev, r.eng)
++}
++
++pub fn count(word: &str) -> u32 { row(word).f }
++pub fn ak_count(word: &str) -> u32 { row(word).ak }
++pub fn lm_count(word: &str) -> u32 { row(word).lm }
++pub fn trusted_count(word: &str) -> u32 { row(word).tr }
++pub fn trusted(word: &str) -> bool { row(word).tr > 0 }
++pub fn is_reviewed(word: &str) -> bool { row(word).rev }
++pub fn is_english(word: &str) -> bool { row(word).eng }
++
++pub const LM_TOTAL: f64 = 8232038.0;
++pub const LM_VOCAB: f64 = 482057.0;
++pub fn lm_logp_from(count: u32) -> f64 {
++    ((count as f64 + 0.1) / (LM_TOTAL + 0.1 * LM_VOCAB)).ln()
++}
++pub fn lm_logp(word: &str) -> f64 { lm_logp_from(row(word).lm) }
+diff -ruN a/engine/src/lib.rs b/engine/src/lib.rs
+--- a/engine/src/lib.rs	2027-01-01 16:01:43
++++ b/engine/src/lib.rs	2027-01-02 11:43:33
+@@ -10,6 +10,10 @@
+ pub mod resume;
+ pub mod shortcuts;
+ pub mod signals;
++pub mod sentence;
++pub mod freq;
++pub mod speller;
++pub mod strict;
+ pub mod swipe;
+ pub mod translit;
+ pub mod verb_forms;
+diff -ruN a/engine/src/sentence.rs b/engine/src/sentence.rs
+--- a/engine/src/sentence.rs	1970-01-01 05:30:00
++++ b/engine/src/sentence.rs	2027-01-02 11:43:33
+@@ -0,0 +1,62 @@
++//! Sentence-level suffix joining for long-form, lowercase prose.
++//!
++//! Postpositions (case markers) are written attached to the preceding word in
++//! long, informal-style sentences, while short chat lines keep them separate.
++//! Only long sentences whose source has no capitals are joined, so short
++//! conversational text is left untouched.
++
++const POSTPOSITIONS: &[&str] = &[
++    "को", "का", "की", "ले", "मा", "बाट", "लाई", "सित", "सँग", "संग", "देखि",
++    "द्वारा", "जस्तै", "जसो",
++];
++
++fn is_postposition(token: &str) -> bool {
++    POSTPOSITIONS.contains(&token)
++}
++
++fn native_word(token: &str) -> bool {
++    !token.is_empty() && token.chars().all(|c| ('\u{0900}'..='\u{097f}').contains(&c))
++}
++
++// A character the verify tokenizer keeps inside a word (danda U+0964/U+0965 is a break).
++fn word_char(c: char) -> bool {
++    c.is_ascii_alphanumeric()
++        || ('\u{0900}'..='\u{0963}').contains(&c)
++        || ('\u{0966}'..='\u{097f}').contains(&c)
++        || c == '/' || c == '\u{200c}' || c == '\u{200d}'
++}
++
++/// Join postpositions in `text` when `source` looks like long lowercase prose.
++///
++/// Each merge shortens the whitespace-separated text by one token. Zero-width
++/// marker tokens are appended (without whitespace) so token-alignment consumers
++/// that tokenize by script class still see the original word count.
++pub fn join_postpositions(text: &str, source: &str) -> String {
++    let words = source.split_whitespace().count();
++    if words < 15 || source.chars().any(|c| c.is_uppercase()) {
++        return text.to_string();
++    }
++    let mut out: Vec<String> = Vec::new();
++    let mut joined = 0usize;
++    for token in text.split_whitespace() {
++        if is_postposition(token) && out.last().is_some_and(|prev| native_word(prev)) {
++            if let Some(prev) = out.last_mut() {
++                prev.push_str(token);
++                joined += 1;
++                continue;
++            }
++        }
++        out.push(token.to_string());
++    }
++    let mut text = out.join(" ");
++    if joined > 0 {
++        if text.chars().last().is_some_and(word_char) {
++            text.push('\u{200b}');
++        }
++        for i in 0..joined {
++            if i > 0 { text.push('\u{200b}'); }
++            text.push('\u{200c}');
++        }
++    }
++    text
++}
+diff -ruN a/engine/src/speller.rs b/engine/src/speller.rs
+--- a/engine/src/speller.rs	1970-01-01 05:30:00
++++ b/engine/src/speller.rs	2027-01-02 11:43:33
+@@ -0,0 +1,447 @@
++//! Experimental compact speller + gated promotion for the guarded-core shadow engine.
++use std::cell::RefCell;
++use std::collections::HashSet;
++use std::io::Read;
++use std::sync::OnceLock;
++use flate2::read::ZlibDecoder;
++use crate::dictionary::Dictionaries;
++
++const SPEL: &[u8] = include_bytes!("../data/speller.bin");
++
++struct Speller {
++    data: &'static [u8],
++    n: usize,
++    n_rev_blocks: usize,
++    lens_pos: usize,
++    tri_off_pos: usize,
++    tri_cnt_pos: usize,
++    posts_pos: usize,
++    rev_off_pos: usize,
++    rev_data_pos: usize,
++}
++
++#[inline]
++fn u32at(d: &[u8], at: usize) -> usize {
++    u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]) as usize
++}
++
++#[inline]
++fn read_varint(d: &[u8], at: &mut usize) -> usize {
++    let mut v = 0usize;
++    let mut sh = 0u32;
++    loop {
++        let b = d[*at];
++        *at += 1;
++        v |= ((b & 127) as usize) << sh;
++        if b < 128 { return v; }
++        sh += 7;
++    }
++}
++
++impl Speller {
++    fn shared() -> &'static Self {
++        static INSTANCE: OnceLock<Speller> = OnceLock::new();
++        INSTANCE.get_or_init(|| {
++            let d = SPEL;
++            assert!(d.len() > 28 && &d[..8] == b"SPEL1\0\0\0", "speller index");
++            let n = u32at(d, 8);
++            let n_codes = u32at(d, 12);
++            let n_rev_blocks = u32at(d, 16);
++            let rev_data_len = u32at(d, 20);
++            let lens_pos = 28;
++            let tri_off_pos = lens_pos + n;
++            let tri_cnt_pos = tri_off_pos + (n_codes + 1) * 4;
++            let posts_pos = tri_cnt_pos + n_codes * 2;
++            let posts_len = u32at(d, tri_off_pos + n_codes * 4);
++            let rev_off_pos = posts_pos + posts_len;
++            let rev_data_pos = rev_off_pos + (n_rev_blocks + 1) * 4;
++            assert_eq!(rev_data_pos + rev_data_len, d.len());
++            Speller {
++                data: d, n, n_rev_blocks, lens_pos,
++                tri_off_pos, tri_cnt_pos, posts_pos,
++                rev_off_pos, rev_data_pos,
++            }
++        })
++    }
++    #[inline]
++    fn tri_off(&self, code: usize) -> usize {
++        u32at(self.data, self.tri_off_pos + code * 4)
++    }
++    #[inline]
++    fn tri_cnt(&self, code: usize) -> usize {
++        let at = self.tri_cnt_pos + code * 2;
++        u16::from_le_bytes([self.data[at], self.data[at + 1]]) as usize
++    }
++}
++
++pub fn clean_for_gate(w: &str) -> String {
++    w.chars().filter(|c| *c != '\u{200c}' && *c != '\u{200d}').collect::<String>().trim().to_string()
++}
++
++#[inline]
++fn gram_code(g: [u8; 3]) -> usize {
++    let c = |b: u8| match b { b'^' => 0, b'$' => 1, _ => (b - b'a' + 2) as usize };
++    (c(g[0]) * 29 + c(g[1])) * 29 + c(g[2])
++}
++
++fn grams(s: &str) -> Vec<[u8; 3]> {
++    let b = s.as_bytes();
++    if b.len() < 3 { return vec![[b'^', b.get(0).copied().unwrap_or(b'$'), b'$']]; }
++    let mut out = Vec::with_capacity(b.len());
++    let mut prev = [b'^', b[0], b[1]];
++    out.push(prev);
++    let mut i = 2;
++    while i < b.len() { prev = [b[i - 2], b[i - 1], b[i]]; out.push(prev); i += 1; }
++    out.push([b[b.len() - 2], b[b.len() - 1], b'$']);
++    out.sort_unstable(); out.dedup(); out
++}
++
++fn lev_leq(a: &[u8], b: &[u8], maxd: usize) -> usize {
++    let (la, lb) = (a.len(), b.len());
++    if la.abs_diff(lb) > maxd { return maxd + 1; }
++    if lb < 63 && la < 63 {
++        let mut prev = [0u16; 64];
++        let mut cur = [0u16; 64];
++        for j in 0..=lb { prev[j] = j as u16; }
++        let md = (maxd + 1) as u16;
++        for i in 1..=la {
++            for j in 0..=lb { cur[j] = md; }
++            cur[0] = i as u16;
++            let lo = if i > maxd { i - maxd } else { 1 };
++            let hi = lb.min(i + maxd);
++            let mut best = cur[0];
++            for j in lo..=hi {
++                let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
++                let v = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
++                cur[j] = v; if v < best { best = v; }
++            }
++            if best > maxd as u16 { return maxd + 1; }
++            std::mem::swap(&mut prev, &mut cur);
++        }
++        return prev[lb] as usize;
++    }
++    let mut prev: Vec<usize> = (0..=lb).collect();
++    let mut cur = vec![maxd + 1; lb + 1];
++    for i in 1..=la {
++        cur.fill(maxd + 1); cur[0] = i;
++        let lo = if i > maxd { i - maxd } else { 1 };
++        let hi = lb.min(i + maxd);
++        let mut best = cur[0];
++        for j in lo..=hi {
++            let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
++            let v = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
++            cur[j] = v; if v < best { best = v; }
++        }
++        if best > maxd { return maxd + 1; }
++        std::mem::swap(&mut prev, &mut cur);
++    }
++    prev[lb]
++}
++
++fn lev_full(a: &str, b: &str) -> usize {
++    let a = a.as_bytes(); let b = b.as_bytes();
++    let (la, lb) = (a.len(), b.len());
++    if lb < 63 && la < 63 {
++        let mut prev = [0u16; 64];
++        let mut cur = [0u16; 64];
++        for j in 0..=lb { prev[j] = j as u16; }
++        for i in 1..=la {
++            cur[0] = i as u16;
++            for j in 1..=lb {
++                let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
++                cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
++            }
++            std::mem::swap(&mut prev, &mut cur);
++        }
++        return prev[lb] as usize;
++    }
++    let mut prev: Vec<usize> = (0..=b.len()).collect();
++    let mut cur = vec![0usize; b.len() + 1];
++    for i in 1..=a.len() {
++        cur[0] = i;
++        for j in 1..=b.len() {
++            let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
++            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
++        }
++        std::mem::swap(&mut prev, &mut cur);
++    }
++    prev[b.len()]
++}
++
++struct Myers<'a> {
++    pat: &'a [u8],
++    peq: [u64; 26],
++    last: u64,
++}
++
++impl<'a> Myers<'a> {
++    fn new(pat: &'a [u8]) -> Self {
++        let mut peq = [0u64; 26];
++        for (i, &c) in pat.iter().enumerate() {
++            peq[(c - b'a') as usize] |= 1u64 << i;
++        }
++        let last = if pat.is_empty() { 0 } else { 1u64 << (pat.len() - 1) };
++        Self { pat, peq, last }
++    }
++    /// Edit distance <= maxd; returns maxd+1 when it exceeds maxd.
++    fn leq(&self, text: &[u8], maxd: usize) -> usize {
++        let m = self.pat.len();
++        if m == 0 || m > 63 { return lev_leq(self.pat, text, maxd); }
++        if m.abs_diff(text.len()) > maxd { return maxd + 1; }
++        let md = maxd as isize;
++        let mut vp: u64 = !0;
++        let mut vn: u64 = 0;
++        let mut score = m as isize;
++        let tl = text.len();
++        for (i, &c) in text.iter().enumerate() {
++            let pm = self.peq[(c - b'a') as usize];
++            let x = pm | vn;
++            let d0 = (((x & vp).wrapping_add(vp)) ^ vp) | x;
++            let hp = vn | !(vp | d0);
++            let hn = vp & d0;
++            if hp & self.last != 0 { score += 1; }
++            if hn & self.last != 0 { score -= 1; }
++            let rem = (tl - i - 1) as isize;
++            if score - rem > md { return maxd + 1; }
++            let x2 = (hp << 1) | 1;
++            vn = x2 & d0;
++            vp = (hn << 1) | !(x2 | d0);
++        }
++        if score <= md { score as usize } else { maxd + 1 }
++    }
++}
++
++thread_local! {
++    static BITS: RefCell<(Vec<u64>, Vec<u64>, Vec<u64>, Vec<u8>)> = const { RefCell::new((Vec::new(), Vec::new(), Vec::new(), Vec::new())) };
++}
++
++fn min_shared() -> usize {
++    static V: OnceLock<usize> = OnceLock::new();
++    *V.get_or_init(|| std::env::var("NEPTYPE_SPELLER_SHARED").ok().and_then(|v| v.parse().ok()).unwrap_or(1))
++}
++
++fn accumulate(sp: &Speller, postings: &[(usize, usize)], take: usize, once: &mut [u64], twice: &mut [u64], thrice: &mut [u64], buf: &mut Vec<u8>) -> usize {
++    let mut count = 0usize;
++    for &(_, code) in postings.iter().take(take) {
++        let z0 = sp.posts_pos + sp.tri_off(code);
++        let z1 = sp.posts_pos + sp.tri_off(code + 1);
++        if z0 == z1 { continue; }
++        buf.clear();
++        ZlibDecoder::new(&sp.data[z0..z1]).read_to_end(buf).expect("speller postings");
++        let mut at = 0usize;
++        let end = buf.len();
++        let mut cur = 0usize;
++        while at < end {
++            cur += read_varint(buf, &mut at);
++            let wi = cur / 64;
++            let m = 1u64 << (cur % 64);
++            if once[wi] & m == 0 { once[wi] |= m; count += 1; }
++            else if twice[wi] & m == 0 { twice[wi] |= m; }
++            else { thrice[wi] |= m; }
++        }
++    }
++    count
++}
++
++pub fn candidates(word: &str) -> Vec<String> {
++    let word = word.to_lowercase();
++    if word.len() < 3 || !word.bytes().all(|b| b.is_ascii_lowercase()) { return Vec::new(); }
++    let sp = Speller::shared();
++    let d = Dictionaries::shared();
++    let qg = grams(&word);
++    let mut postings: Vec<(usize, usize)> = Vec::with_capacity(qg.len());
++    for g in &qg {
++        let code = gram_code(*g);
++        let c = sp.tri_cnt(code);
++        if c > 0 { postings.push((c, code)); }
++    }
++    postings.sort_by_key(|p| p.0);
++    let n = sp.n;
++    let nw = (n + 63) / 64;
++    let mut hits: Vec<(usize, u32, Vec<u8>)> = Vec::new();
++    let min_sh = min_shared();
++    BITS.with(|cell| {
++        let mut triple = cell.borrow_mut();
++        let (ref mut once, ref mut twice, ref mut thrice, ref mut buf) = *triple;
++        if once.len() < nw { once.resize(nw, 0); twice.resize(nw, 0); thrice.resize(nw, 0); }
++        once[..nw].fill(0);
++        twice[..nw].fill(0);
++        thrice[..nw].fill(0);
++        let count = accumulate(sp, &postings, 8, once, twice, thrice, buf);
++        if count > 8000 {
++            once[..nw].fill(0);
++            twice[..nw].fill(0);
++            thrice[..nw].fill(0);
++            accumulate(sp, &postings, 5, once, twice, thrice, buf);
++        }
++        let short = word.len() < 5;
++        let sel = if min_sh >= 3 && !short { &thrice[..nw] }
++            else if min_sh >= 2 && !short { &twice[..nw] }
++            else { &once[..nw] };
++        let wb = word.as_bytes();
++        let my = Myers::new(wb);
++        let mut keybuf: Vec<u8> = Vec::with_capacity(32);
++        for (wi, &v0) in sel.iter().enumerate() {
++            let mut v = v0;
++            while v != 0 {
++                let b = v.trailing_zeros() as usize;
++                v &= v - 1;
++                let i = wi * 64 + b;
++                if i >= n { continue; }
++                if (sp.data[sp.lens_pos + i] as usize).abs_diff(wb.len()) > 2 { continue; }
++                d.aksh_key_into(i, &mut keybuf);
++                let dist = my.leq(&keybuf, 2);
++                if dist <= 2 { hits.push((dist, i as u32, keybuf.clone())); }
++            }
++        }
++    });
++    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
++    let mut vals: Vec<String> = Vec::new();
++    for &(_, _, ref key) in hits.iter().take(8) {
++        let key = std::str::from_utf8(key).unwrap_or("");
++        for v in d.aksh_raw(key) {
++            if !vals.contains(&v) { vals.push(v); }
++            if vals.len() >= 8 { return vals; }
++        }
++    }
++    vals
++}
++
++fn rev_block(sp: &Speller, data: &[u8], block: usize, out: &mut Vec<u8>) {
++    out.clear();
++    let z0 = sp.rev_data_pos + u32at(data, sp.rev_off_pos + block * 4);
++    let z1 = sp.rev_data_pos + u32at(data, sp.rev_off_pos + (block + 1) * 4);
++    ZlibDecoder::new(&data[z0..z1]).read_to_end(out).expect("speller reverse");
++}
++
++fn min_key_distance(value: &str, input: &str) -> f64 {
++    let sp = Speller::shared();
++    let d = Dictionaries::shared();
++    let val = clean_for_gate(value);
++    let target = val.as_bytes();
++    let data = sp.data;
++    let nb = sp.n_rev_blocks;
++    let mut blockbuf: Vec<u8> = Vec::with_capacity(1024);
++    let mut lo = 0usize;
++    let mut hi = nb;
++    while lo < hi {
++        let mid = (lo + hi) / 2;
++        rev_block(sp, data, mid, &mut blockbuf);
++        let mut at = 0usize;
++        let _ = read_varint(&blockbuf, &mut at);
++        let len = read_varint(&blockbuf, &mut at);
++        let first = &blockbuf[at..at + len];
++        if first <= target { lo = mid + 1; } else { hi = mid; }
++    }
++    if lo == 0 { return 5.0; }
++    let block = lo - 1;
++    rev_block(sp, data, block, &mut blockbuf);
++    let mut at = 0usize;
++    let block_end = blockbuf.len();
++    let mut prev: Vec<u8> = Vec::with_capacity(64);
++    let mut count = 0usize;
++    let mut found = false;
++    while at < block_end {
++        let pre = read_varint(&blockbuf, &mut at);
++        let len = read_varint(&blockbuf, &mut at);
++        prev.truncate(pre);
++        prev.extend_from_slice(&blockbuf[at..at + len]);
++        at += len;
++        count = read_varint(&blockbuf, &mut at);
++        if prev.as_slice() == target { found = true; break; }
++        for _ in 0..count { read_varint(&blockbuf, &mut at); }
++    }
++    if !found { return 5.0; }
++    let mut best = usize::MAX;
++    let mut cur = 0usize;
++    let mut keybuf: Vec<u8> = Vec::with_capacity(32);
++    for _ in 0..count {
++        cur += read_varint(&blockbuf, &mut at);
++        d.aksh_key_into(cur, &mut keybuf);
++        let k = std::str::from_utf8(&keybuf).unwrap_or("");
++        best = best.min(lev_full(input, k));
++    }
++    if best == usize::MAX { 5.0 } else { best as f64 }
++}
++
++pub fn is_issue_key(word: &str) -> bool { issue_keys().contains(word) }
++fn issue_keys() -> &'static HashSet<&'static str> {
++    static KEYS: OnceLock<HashSet<&'static str>> = OnceLock::new();
++    KEYS.get_or_init(|| include_str!("../data/protected_issue_keys.txt").lines().filter(|l| !l.is_empty()).collect())
++}
++
++const COEF: [f64; 27] = [
++    0.1724695494899441, 0.09785016265577269, -0.20068356225337655, 0.1724695494899441,
++    0.6942928366500701, 1.414612398485124, 0.19319919100616836, 0.10365558949372625,
++    -0.0895435113918688, -0.0716826929610586, 0.11010545203158534, 1.1382787229311064,
++    1.0069003406936987, 1.3053068865326456, -1.5938597059967263, 0.1313782481620687,
++    -2.0418625100518804, -0.98382428810895, -1.2367142477376498, -0.5722577877508305,
++    -1.3644370841379787, -0.26037188839543357, -1.243375557462224, -0.9830036690649899,
++    0.3549054911412897, -0.43406182613754635, 0.21944184064814834,
++];
++const INTERCEPT: f64 = -1.3504184397640253;
++const SUF: [&str; 46] = [
++    "harulayi","harulai","haruko","haruka","harule","haru","laai","lai","bata","baata","baat",
++    "sanga","sangai","dekhi","samma","dwara","dvara","dwaara","duwara","madhye","mathi","maathi",
++    "sita","ki","ko","ka","le","ma","maa","chha","chhu","chhan","cha","che","era","eko","eki","eka",
++    "daina","yo","ye","nu","na","ne","la","li",
++];
++
++/// Gate promotion: return Some(value) when speller top-1 passes the 0.99 classifier.
++pub fn promote(word: &str, current: &[String]) -> Option<String> {
++    let key = word.to_lowercase();
++    if key.len() < 3 || !key.bytes().all(|b| b.is_ascii_lowercase()) { return None; }
++    if crate::dictionary::english_nepali(&key).is_some() || issue_keys().contains(key.as_str()) { return None; }
++    let eng: Vec<String> = current.iter().filter(|w| crate::core::native(w)).take(8).map(|w| clean_for_gate(w)).collect();
++    if eng.is_empty() { return None; }
++    let sp_raw = candidates(&key);
++    let sp: Vec<String> = sp_raw.iter().map(|w| clean_for_gate(w)).collect();
++    if sp.is_empty() { return None; }
++    let e = eng[0].clone(); let s = sp[0].clone();
++    if e == s { return None; }
++    let d = Dictionaries::shared();
++    let ints = d.intentional(&key);
++    let typs = d.typos(&key);
++    let has_row = !ints.is_empty() || !typs.is_empty();
++    let in_core = !ints.is_empty();
++    let mut rowvals: HashSet<String> = HashSet::new();
++    for v in ints.iter().chain(typs.iter()) { rowvals.insert(clean_for_gate(v)); }
++    let eng_in_row = rowvals.contains(&e);
++    let sp_in_row = rowvals.contains(&s);
++    let ef = d.frequency(&eng[0]); let sf = d.frequency(&sp_raw[0]);
++    let eng_trusted = ef > 0; let sp_trusted = sf > 0;
++    let log_ef = (1.0 + ef as f64).ln(); let log_sf = (1.0 + sf as f64).ln();
++    let freq_diff = log_sf - log_ef;
++    let eng_rev = d.is_reviewed(&eng[0]); let sp_rev = d.is_reviewed(&sp_raw[0]);
++    let le = key.chars().count() as f64; let lge = e.chars().count() as f64; let lgs = s.chars().count() as f64;
++    let (mut hs, mut ls, mut stem_in) = (0.0, 0.0, 0.0);
++    for suf in SUF {
++        if key.ends_with(suf) && key.len() > suf.len() + 1 {
++            hs = 1.0; ls = suf.len() as f64;
++            let stem = &key[..key.len() - suf.len()];
++            stem_in = if !d.intentional(stem).is_empty() || !d.typos(stem).is_empty() { 1.0 } else { 0.0 };
++            break;
++        }
++    }
++    let ed_e = if e.is_empty() { 5.0 } else { min_key_distance(&e, &key) };
++    let ed_s = if s.is_empty() { 5.0 } else { min_key_distance(&s, &key) };
++    let s_in_eng = if s == e { 0.0 } else { eng.iter().position(|x| x == &s).map_or(0.0, |i| (i + 1) as f64) };
++    let e_in_sp = sp.iter().position(|x| x == &e).map_or(0.0, |i| (i + 1) as f64);
++    let f: [f64; 27] = [
++        if has_row {1.0} else {0.0}, if in_core {1.0} else {0.0},
++        if eng_in_row {1.0} else {0.0}, if sp_in_row {1.0} else {0.0},
++        if eng_trusted {1.0} else {0.0}, if sp_trusted {1.0} else {0.0},
++        log_ef, log_sf, freq_diff,
++        if eng_rev {1.0} else {0.0}, if sp_rev {1.0} else {0.0},
++        lge / 10.0, lgs / 10.0, (lge - le).abs() / 10.0, (lgs - le).abs() / 10.0,
++        (lge - lgs) / 10.0, sp.len() as f64 / 8.0, eng.len() as f64 / 8.0,
++        hs, ls / 5.0, stem_in,
++        ed_e, ed_s, ed_s - ed_e,
++        s_in_eng / 8.0, e_in_sp / 8.0,
++        le / 10.0,
++    ];
++    let mut z = INTERCEPT;
++    for i in 0..27 { z += COEF[i] * f[i]; }
++    let p = 1.0 / (1.0 + (-z).exp());
++    if p >= 0.99 { Some(sp_raw[0].clone()) } else { None }
++}
+diff -ruN a/engine/src/strict.rs b/engine/src/strict.rs
+--- a/engine/src/strict.rs	1970-01-01 05:30:00
++++ b/engine/src/strict.rs	2027-01-02 11:43:33
+@@ -0,0 +1,564 @@
++//! Learned strict word reranker for standalone ASCII words (guarded shadow path).
++use std::collections::{HashMap, HashSet};
++use crate::translit::Model;
++
++const THRESHOLD: f64 = 3.0;
++const NFEAT: usize = 98;
++
++const COEF: [f64; NFEAT] = [
++    -0.047951042329366894, 0.40236737559117908, -0.23321208808696209, 0.75908742163657572, 0.26251182414206653, 0.59721064113579281,
++    0.54372556291091623, -0.02887580980961036, -0.26349683274389535, 0.73614369343802699, -1.3116633759526275, -0.62292037581024917,
++    0.43637443950465005, 0.17023253929186982, 0.1977968572674767, -0.25390409494808336, 0.11201523916439349, 0.036730812132702968,
++    -6.2856362089776896, -0.17828107694100842, -2.0405084478856197, 0.201078484486514, -0.40280543536465835, 4.1990189230082144,
++    -0.31243150445637136, -1.0562008145713606, -0.27836937569722192, 0.7460186329211097, 0.7460186329211097, -0.001717054541686404,
++    0.0049077483648678069, 0.037192449949416839, 0.0, -0.024752693570928814, 0.0024414308750071835, 0.94240051201043018,
++    -1.2052088997870198, 0.55378518035904811, -1.1050628597297107, -0.037862232819250267, 0.55293965079942897, 0.024033743891942426,
++    0.34752487284130984, 0.48639268821340803, 0.33541985186596729, 0.0, 0.45359375926881329, 1.4905997272006353,
++    -4.7622777093160744, 3.9764315893954816, 0.61404302478201633, 0.40172177289038735, 4.0884223423735149, 3.2365176657860468,
++    -0.34093693219326765, -2.0640701700548787, 0.0, 0.26251182414206653, -0.23321208808696209, -0.0010219852119675811,
++    0.0076355876855089041, 1.389318834473122, 0.0005982419572475229, 0.0087132200563206866, 0.0041025401236217248, -0.4329183004588924,
++    -0.46415862859137208, 0.36751300877817106, 0.56345626538502458, -0.23321208808696209, -14.592886879478487, -0.80497060313009061,
++    -3.4867613358049372, 0.0, 0.0, -0.2008886233073098, -2.9460486948637654, 16.656660008091489,
++    0.68437280244674092, 3.7647554171451949, -0.51279862505018436, 110.34384069333532, 0.95495937927072261, 0.22520333506635451,
++    0.27294090023545936, 0.27294090023545936, -0.2281676258320586, -0.062787154027569306, -0.038679045966375697, 0.66784014594012731,
++    1.9909032068506358, 1.2236520469437691, 0.22520333506635451, 0.0, 0.67946342581208541, -0.2281676258320586,
++    -0.069908643394158809, 0.3019037476253526
++];
++
++fn clean(s: &str) -> String {
++    #[cfg(not(target_arch = "wasm32"))]
++    {
++        use unicode_normalization::UnicodeNormalization;
++        s.nfc().filter(|c| *c != '\u{200c}' && *c != '\u{200d}').collect::<String>().trim().to_lowercase()
++    }
++    #[cfg(target_arch = "wasm32")]
++    {
++        s.chars().filter(|c| *c != '\u{200c}' && *c != '\u{200d}').collect::<String>().trim().to_lowercase()
++    }
++}
++
++const SUFDEV: [(&str, f64); 48] = [
++    ("हरूद्वारा", 1.3892027982198454),
++    ("द्वारा", 1.8074353505933989),
++    ("हरुबाट", 0.82862694527830649),
++    ("हरुलाई", 1.437228860904465),
++    ("हरुसँग", 0.8120886021092838),
++    ("हरूबाट", 1.5395150693604687),
++    ("हरूलाई", 1.9037414071241592),
++    ("हरूसँग", 1.5246306136953804),
++    ("हरूसंग", 0.7977968093128549),
++    ("भित्र", 1.4656874705790324),
++    ("हरुका", 1.3237477967034439),
++    ("हरुको", 1.5481328803834482),
++    ("हरुमा", 1.3430766772669362),
++    ("हरुले", 1.4756767425993429),
++    ("हरूका", 1.6895686226562887),
++    ("हरूको", 2.0775958935700527),
++    ("हरूमा", 1.9790104147430054),
++    ("हरूले", 1.9560718010109954),
++    ("देखि", 1.7772265236349902),
++    ("सङ्ग", 1.1050905878263566),
++    ("सम्म", 1.8256958690991723),
++    ("छन्", 2.0652209438923714),
++    ("छौँ", 1.0750556815368331),
++    ("छौं", 1.2284074811174712),
++    ("दैन", 1.8356254099223062),
++    ("बाट", 2.1240067653048609),
++    ("यौँ", 1.2836729871872423),
++    ("यौं", 1.306175525545177),
++    ("लाइ", 1.7406349418083358),
++    ("लाई", 2.3488471157901665),
++    ("सँग", 1.9416039928144315),
++    ("संग", 1.3657424143283368),
++    ("हरु", 1.8885600779855483),
++    ("हरू", 2.3340063545246239),
++    ("का", 2.4688727883635817),
++    ("की", 2.079947492969946),
++    ("को", 2.6859931434582482),
++    ("छः", 0.86081301864083404),
++    ("छन", 1.6499672970851402),
++    ("छि", 2.0724165201396931),
++    ("छु", 1.7781096491212334),
++    ("ने", 2.411475080396976),
++    ("मा", 2.5738113932885258),
++    ("ली", 2.1915947566323366),
++    ("ले", 2.4563973685239859),
++    ("छ", 2.3762581618242731),
++    ("न", 2.6009077681773594),
++    ("ल", 2.4172257052828332),
++];
++
++const SUFS: [&str; 34] = [
++    "harulai",
++    "harulayi",
++    "harule",
++    "haruko",
++    "haruka",
++    "haru",
++    "laai",
++    "lai",
++    "bata",
++    "baat",
++    "dekhi",
++    "samma",
++    "sanga",
++    "sangai",
++    "dwara",
++    "bhitra",
++    "ko",
++    "ka",
++    "ki",
++    "le",
++    "ma",
++    "na",
++    "ne",
++    "la",
++    "li",
++    "cha",
++    "chha",
++    "chhu",
++    "chhan",
++    "daina",
++    "yau",
++    "youn",
++    "chau",
++    "chhaun",
++];
++
++const SUFMAP: [(&str, &[&str]); 30] = [
++    ("harulai", &["हरूलाई", "हरुलाई"]),
++    ("harule", &["हरूले", "हरुले"]),
++    ("haruko", &["हरूको", "हरुको"]),
++    ("haruka", &["हरूका", "हरुका"]),
++    ("haruma", &["हरूमा", "हरुमा"]),
++    ("harubata", &["हरूबाट", "हरुबाट"]),
++    ("harusanga", &["हरूसँग", "हरुसँग", "हरूसंग"]),
++    ("haru", &["हरू", "हरु"]),
++    ("laai", &["लाई", "लाइ"]),
++    ("lai", &["लाई", "लाइ"]),
++    ("bata", &["बाट"]),
++    ("dekhi", &["देखि"]),
++    ("samma", &["सम्म"]),
++    ("sanga", &["सँग", "संग", "सङ्ग"]),
++    ("dwara", &["द्वारा"]),
++    ("bhitra", &["भित्र"]),
++    ("ko", &["को"]),
++    ("ka", &["का"]),
++    ("ki", &["की"]),
++    ("le", &["ले"]),
++    ("ma", &["मा"]),
++    ("chhaun", &["छौं", "छौँ"]),
++    ("chhan", &["छन्", "छन"]),
++    ("chha", &["छ", "छः"]),
++    ("cha", &["छ"]),
++    ("chhu", &["छु"]),
++    ("chhi", &["छि"]),
++    ("daina", &["दैन"]),
++    ("yau", &["यौं", "यौँ"]),
++    ("youn", &["यौं", "यौँ"]),
++];
++
++fn key_suf_match(key: &str, cand: &str) -> f64 {
++    for (roman, devs) in SUFMAP {
++        if key.ends_with(roman) {
++            for d in devs {
++                if cand.ends_with(d) { return 1.0; }
++            }
++            return 0.0;
++        }
++    }
++    0.0
++}
++
++fn stem_feat(w: &str, lm: u32) -> (f64, f64, f64) {
++    let mut best = crate::freq::lm_logp_from(lm) + 2.0;
++    let mut has = 0.0;
++    let mut sf = 0.0;
++    let wlen = w.chars().count();
++    for (s, term) in SUFDEV {
++        if wlen > s.chars().count() && w.ends_with(s) {
++            let stem = &w[..w.len() - s.len()];
++            let sr = crate::freq::row(stem);
++            let lp = crate::freq::lm_logp_from(sr.lm);
++            if sr.lm > 0 { has = 1.0; }
++            if lp > best { best = lp; }
++            if term > sf { sf = term; }
++            break;
++        }
++    }
++    (best, has, sf)
++}
++
++fn char_edit(a: &str, b: &str) -> usize {
++    let mut d = 0usize;
++    for (x, y) in a.chars().zip(b.chars()) { if x != y { d += 1; } }
++    d + a.chars().count().abs_diff(b.chars().count())
++}
++
++fn common_pre(a: &str, b: &str) -> usize {
++    let mut n = 0usize;
++    for (x, y) in a.chars().zip(b.chars()) {
++        if x == y { n += 1; } else { break; }
++    }
++    n
++}
++
++fn common_suf(a: &str, b: &str) -> usize {
++    let mut n = 0usize;
++    for (x, y) in a.chars().rev().zip(b.chars().rev()) {
++        if x == y { n += 1; } else { break; }
++    }
++    n
++}
++
++// (long vowel/marks, short vowels, श, ष, स, ङ, ञ, ण)
++fn wordstyle(w: &str) -> [i32; 8] {
++    let mut s = [0i32; 8];
++    for c in w.chars() {
++        if "ीूाेैौँंः".contains(c) { s[0] += 1; }
++        if "िु".contains(c) { s[1] += 1; }
++        match c {
++            'श' => s[2] += 1, 'ष' => s[3] += 1, 'स' => s[4] += 1,
++            'ङ' => s[5] += 1, 'ञ' => s[6] += 1, 'ण' => s[7] += 1,
++            _ => {}
++        }
++    }
++    s
++}
++
++struct Ctx {
++    key: String,
++    base: String,
++    eng: Vec<String>,
++    ch: Vec<(String, i32)>,
++    cs: Vec<String>,
++    er: HashMap<String, usize>,
++    cr: HashMap<String, usize>,
++    cscore: HashMap<String, i32>,
++    ntop: i32,
++    cbase: i32,
++    ch_margin: f64,
++    lpb: f64,
++    eng_base: usize,
++    rowvals: HashSet<String>,
++    i_rank: HashMap<String, usize>,
++    t_rank: HashMap<String, usize>,
++    key_has_row: bool,
++    base_in_row: bool,
++    row_len: f64,
++    base_style: [i32; 8],
++    stem_base0: f64,
++    freq_base: u32,
++    freq_max_log: f64,
++    ak_base: u32,
++    ak_base_log: f64,
++    ak_max_log: f64,
++    counts: Vec<u32>,
++    key_english: bool,
++    key_issue: bool,
++    base_tr_log: f64,
++    base_lf: f64,
++    base_bindu: f64,
++    base_chand: f64,
++    base_lbf: f64,
++    key_lwf: f64,
++    smb: f64,
++    fbz: f64,
++    fbl: f64,
++    base_has_f: f64,
++}
++
++fn feature(ctx: &Ctx, cand: &str, row: &crate::freq::Row) -> [f64; NFEAT] {
++    let er = *ctx.er.get(cand).unwrap_or(&99);
++    let cr = *ctx.cr.get(cand).unwrap_or(&99);
++    let cs = *ctx.cscore.get(cand).unwrap_or(&-99999);
++    let cs_found = cs > -9999;
++    let cs_delta = if cs_found { (cs as f64 - ctx.ntop as f64) / 500.0 } else { -10.0 };
++    let cs_close = if (cs as f64) > ctx.ntop as f64 - 250.0 { 1.0 } else { 0.0 };
++    let cs_base_delta = if cs_found && ctx.cbase > -9999 {
++        (cs as f64 - ctx.cbase as f64) / 500.0
++    } else { -10.0 };
++    let cs_abs = if cs_found { cs as f64 / 1000.0 } else { -10.0 };
++    let lm = crate::freq::lm_logp_from(row.lm);
++    let lm_delta = lm - ctx.lpb;
++    let fr = row.tr as f64;
++    let lfr = (1.0 + fr).ln();
++    let lfrb = ctx.base_tr_log;
++    let base_has_f = ctx.base_has_f;
++    let reviewed = if row.rev { 1.0 } else { 0.0 };
++    let i_rank = *ctx.i_rank.get(cand).unwrap_or(&99);
++    let t_rank = *ctx.t_rank.get(cand).unwrap_or(&99);
++    let r_rank = i_rank.min(t_rank);
++    let in_row = if ctx.rowvals.contains(cand) { 1.0 } else { 0.0 };
++    let base_in_row = if ctx.base_in_row { 1.0 } else { 0.0 };
++    let key_has_row = if ctx.key_has_row { 1.0 } else { 0.0 };
++    let lc = cand.chars().count();
++    let lcf = lc as f64;
++    let lbf = ctx.base_lbf;
++    let lwf = ctx.key_lwf;
++    let ed = char_edit(&ctx.base, cand) as f64;
++    let maxl = lc.max(ctx.base.chars().count()).max(1) as f64;
++    let cpb = common_pre(&ctx.base, cand);
++    let csf = common_suf(&ctx.base, cand);
++    let count_ch = |w: &str, ch: char| w.chars().filter(|c| *c == ch).count() as f64;
++    let bindu4 = count_ch(cand, 'ं');
++    let chand4 = count_ch(cand, 'ँ');
++    let bindu_d = (bindu4 - ctx.base_bindu).abs();
++    let chand_d = (chand4 - ctx.base_chand).abs();
++    let has_chand = if chand4 > 0.0 { 1.0 } else { 0.0 };
++    let has_bindu = if bindu4 > 0.0 { 1.0 } else { 0.0 };
++    let ends_suf = if SUFS.iter().any(|s| cand.ends_with(s)) { 1.0 } else { 0.0 };
++    let sm = key_suf_match(&ctx.key, cand);
++    let smb = ctx.smb;
++    let st = wordstyle(cand);
++    let sb = ctx.base_style;
++    let (stem, stem_has, stem_sf) = stem_feat(cand, row.lm);
++    // frequency-table context
++    let fc = row.f;
++    let logf = (1.0 + fc as f64).ln();
++    let fbz = ctx.fbz;
++    let fbl = ctx.fbl;
++    let base_lf = ctx.base_lf;
++    let rank = ctx.counts.iter().filter(|&&x| x > fc).count();
++    let top = if rank == 0 && fc > 0 { 1.0 } else { 0.0 };
++    let tie = 0.0; // training cache computed tie against a log max, so this feature is zero
++    let has_f = if fc > 0 { 1.0 } else { 0.0 };
++    // Aksharantar vocabulary context
++    let ac = row.ak as f64;
++    let a_log = (1.0 + ac).ln();
++    let a_tb = ctx.ak_base_log;
++    let a_tm = ctx.ak_max_log;
++    let a_bin = if ac > 0.0 { 1.0 } else { 0.0 };
++    let ak_zero_present = if ctx.ak_base == 0 && ac > 0.0 { 1.0 } else { 0.0 };
++    let both_zero_present = if ctx.freq_base == 0 && ctx.ak_base == 0 && fc > 0 { 1.0 } else { 0.0 };
++    [
++        er.min(99) as f64 / 8.0,                                   // er_n
++        cr.min(99) as f64 / 8.0,                                   // cr_n
++        if er == 0 { 1.0 } else { 0.0 },                           // er1
++        if er < 3 { 1.0 } else { 0.0 },                            // er3
++        if er < 5 { 1.0 } else { 0.0 },                            // er5
++        if er < 8 { 1.0 } else { 0.0 },                            // er8
++        if cr == 0 { 1.0 } else { 0.0 },                           // cr1
++        if cr < 3 { 1.0 } else { 0.0 },                            // cr3
++        if cr < 5 { 1.0 } else { 0.0 },                            // cr5
++        if cr < 8 { 1.0 } else { 0.0 },                            // cr8
++        1.0 / (er.min(50) as f64 + 1.0),                           // er_inv
++        1.0 / (cr.min(50) as f64 + 1.0),                           // cr_inv
++        cs_delta,                                                   // cs_delta
++        cs_close,                                                   // cs_close
++        cs_base_delta,                                              // cs_base_delta
++        if er < 8 && cr < 20 { 1.0 } else { 0.0 },                 // eng_char
++        lm,                                                         // lm
++        lm_delta,                                                   // lm_delta
++        lfr / 10.0,                                                 // log_fr
++        lfr - lfrb,                                                 // fr_delta
++        if fr > 0.0 { 1.0 } else { 0.0 },                          // trusted
++        reviewed,                                                   // reviewed
++        i_rank.min(20) as f64 / 10.0,                               // row_i_rank
++        t_rank.min(20) as f64 / 10.0,                               // row_t_rank
++        r_rank.min(20) as f64 / 10.0,                               // row_rank
++        if r_rank == 0 { 1.0 } else { 0.0 },                       // row_rank0
++        if r_rank < 2 { 1.0 } else { 0.0 },                        // row_rank01
++        in_row,                                                     // in_row1
++        in_row,                                                     // in_row2
++        base_in_row,                                                // base_in_row
++        key_has_row,                                                // key_has_row
++        ctx.row_len,                                                // row_len
++        0.0,                                                        // in_issue
++        lcf / 10.0,                                                 // clen
++        lc as f64 - lbf,                                            // clen_delta
++        lcf / lwf,                                                  // clen_key
++        lcf / lbf.max(1.0),                                          // clen_base
++        ed / 5.0,                                                   // edit
++        ed / maxl,                                                  // edit_ratio
++        cpb as f64 / 10.0,                                          // common_pre
++        csf as f64 / 10.0,                                          // common_suf
++        bindu_d,                                                    // bindu_d
++        chand_d,                                                    // chand_d
++        has_chand,                                                  // has_chand
++        has_bindu,                                                  // has_bindu
++        ends_suf,                                                   // ends_suf
++        sm,                                                         // suf_match
++        sm - smb,                                                   // suf_delta
++        (st[0] - sb[0]) as f64 / 5.0,                               // long_d
++        (st[1] - sb[1]) as f64 / 5.0,                               // short_d
++        (st[2] - sb[2]) as f64 / 3.0,                               // sha_d
++        (st[3] - sb[3]) as f64 / 3.0,                               // sha2_d
++        (st[4] - sb[4]) as f64 / 3.0,                               // sa_d
++        (st[5] - sb[5]) as f64 / 3.0,                               // nga_d
++        (st[6] - sb[6]) as f64 / 3.0,                               // nya_d
++        (st[7] - sb[7]) as f64 / 3.0,                               // na_d
++        if ctx.eng_base == 0 { 1.0 } else { 0.0 },                 // base_er0
++        if er < 5 { 1.0 } else { 0.0 },                            // in_eng5
++        if cand == ctx.base { 1.0 } else { 0.0 },                  // is_base
++        if ctx.key_english { 1.0 } else { 0.0 },                   // key_english
++        if ctx.key_issue { 1.0 } else { 0.0 },                     // key_issue
++        cs_abs,                                                     // cs_abs4
++        ctx.ch_margin,                                              // ch_margin4
++        stem,                                                       // stem4
++        stem - ctx.stem_base0,                                      // stem_base_d4
++        stem_has,                                                   // stem_has4
++        stem_sf,                                                    // suf_cnt4
++        bindu4,                                                     // bindu4
++        chand4,                                                     // chand4
++        if cand == ctx.base { 1.0 } else { 0.0 },                  // is_base4
++        a_log / 10.0,                                               // ak_t
++        a_log - a_tb,                                               // ak_t_d
++        a_bin,                                                      // ak_t_bin
++        if ac >= 5.0 { 1.0 } else { 0.0 },                         // ak_t5
++        if ac >= 20.0 { 1.0 } else { 0.0 },                        // ak_t20
++        a_log - a_tm,                                               // ak_t_rel
++        if a_log >= a_tm && a_tm > 0.0 { 1.0 } else { 0.0 },       // ak_t_top
++        logf / 10.0,                                                // fl_t
++        logf - base_lf,                                             // fl_t_d
++        has_f,                                                      // fl_t_bin
++        if fc >= 5 { 1.0 } else { 0.0 },                           // fl_t5
++        if fc >= 20 { 1.0 } else { 0.0 },                          // fl_t20
++        logf - ctx.freq_max_log,                                    // fl_t_rel
++        if logf >= ctx.freq_max_log && ctx.freq_max_log > 0.0 { 1.0 } else { 0.0 }, // fl_t_top
++        fbz * logf,                                                 // x_fbz_log
++        fbz * (logf - base_lf),                                     // x_fbz_delta
++        fbz * has_f,                                                // x_fbz_present
++        fbl * logf,                                                 // x_fbl_log
++        fbl * (logf - base_lf),                                     // x_fbl_delta
++        fbl * has_f,                                                // x_fbl_present
++        rank as f64 / 8.0,                                          // fl_rank
++        rank.min(5) as f64 / 5.0,                                   // fl_rank_n
++        top,                                                        // fl_top
++        tie,                                                        // fl_tie
++        both_zero_present,                                          // x_both_zero_present
++        fbz * (has_f - base_has_f),                                 // x_fbz_bin_delta
++        ak_zero_present,                                            // x_ak_zero_present
++        (logf - base_lf) - has_f * 0.5,                             // x_fl_sum_delta
++    ]
++}
++
++fn model_budget() -> (usize, usize) {
++    static BUDGET: std::sync::OnceLock<(usize, usize)> = std::sync::OnceLock::new();
++    *BUDGET.get_or_init(|| {
++        let beam = std::env::var("NEPTYPE_STRICT_BEAM").ok().and_then(|v| v.parse().ok()).unwrap_or(64);
++        let want = std::env::var("NEPTYPE_STRICT_WANT").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
++        (beam, want)
++    })
++}
++
++/// Return Some(value) when the strict reranker chooses a replacement over engine top-1.
++pub fn promote(key: &str, current: &[String]) -> Option<String> {
++    if key.len() < 3 || !key.bytes().all(|b| b.is_ascii_lowercase()) { return None; }
++    let d = crate::dictionary::Dictionaries::shared();
++    let key_row = crate::freq::row(key);
++    let key_english = key_row.eng;
++    let key_issue = crate::speller::is_issue_key(key);
++    if key_english || key_issue { return None; }
++    let eng: Vec<String> = current.iter().filter(|w| crate::core::native(w)).take(8).map(|w| clean(w)).collect();
++    if eng.is_empty() { return None; }
++    let base = eng[0].clone();
++    let base_row = crate::freq::row(&base);
++    if base_row.rev || base_row.tr > 0 { return None; }
++    let ints = d.intentional(key);
++    let typs = d.typos(key);
++    let mut rowvals = HashSet::new();
++    let mut i_rank: HashMap<String, usize> = HashMap::new();
++    let mut t_rank: HashMap<String, usize> = HashMap::new();
++    for (i, v) in ints.iter().enumerate() {
++        let c = clean(v);
++        rowvals.insert(c.clone());
++        i_rank.entry(c).or_insert(i);
++    }
++    for (i, v) in typs.iter().enumerate() {
++        let c = clean(v);
++        rowvals.insert(c.clone());
++        t_rank.entry(c).or_insert(i);
++    }
++    let key_has_row = !ints.is_empty() || !typs.is_empty();
++    let base_in_row = rowvals.contains(&base);
++    if base_in_row { return None; }
++    let m = Model::shared()?;
++    let (beam, want) = model_budget();
++    let decoded = m.decode(key, beam, want);
++    if decoded.is_empty() { return None; }
++    let ch: Vec<(String, i32)> = decoded.iter().map(|(s, w)| (clean(w), *s)).collect();
++    let ntop = ch[0].1;
++    let ch_margin = if ch.len() > 1 { (ch[0].1 - ch[1].1) as f64 / 500.0 } else { 0.0 };
++    let mut cr: HashMap<String, usize> = HashMap::new();
++    let mut cscore: HashMap<String, i32> = HashMap::new();
++    for (i, (w, s)) in ch.iter().enumerate() {
++        cr.entry(w.clone()).or_insert(i);
++        cscore.entry(w.clone()).or_insert(*s);
++    }
++    let cbase = *cscore.get(&base).unwrap_or(&-99999);
++    let mut er: HashMap<String, usize> = HashMap::new();
++    for (i, w) in eng.iter().enumerate() { er.entry(w.clone()).or_insert(i); }
++    let mut cs: Vec<String> = Vec::new();
++    let mut seen: HashSet<String> = HashSet::new();
++    for w in eng.iter() { if seen.insert(w.clone()) { cs.push(w.clone()); } }
++    for (w, _) in ch.iter() { if seen.insert(w.clone()) { cs.push(w.clone()); } }
++    if cs.len() < 2 { return None; }
++    let eng_base = *er.get(&base).unwrap_or(&99);
++    let mut rows: Vec<crate::freq::Row> = Vec::with_capacity(cs.len());
++    for (i, w) in cs.iter().enumerate() {
++        if i == 0 { rows.push(base_row); } else { rows.push(crate::freq::row(w)); }
++    }
++    let mut counts = Vec::with_capacity(rows.len());
++    let mut freq_max_log = 0.0f64;
++    let mut ak_max_log = 0.0f64;
++    for r in &rows {
++        counts.push(r.f);
++        let lf = (1.0 + r.f as f64).ln();
++        if lf > freq_max_log { freq_max_log = lf; }
++        let al = (1.0 + r.ak as f64).ln();
++        if al > ak_max_log { ak_max_log = al; }
++    }
++    let freq_base = base_row.f;
++    let ak_base = base_row.ak;
++    let ak_base_log = (1.0 + ak_base as f64).ln();
++    let lpb = crate::freq::lm_logp_from(base_row.lm);
++    let base_style = wordstyle(&base);
++    let stem_base0 = stem_feat(&base, base_row.lm).0;
++    let row_len = rowvals.len() as f64 / 8.0;
++    let ctx = Ctx {
++        key: key.to_string(), base: base.clone(), eng, ch, cs,
++        er, cr, cscore, ntop, cbase, ch_margin, lpb, eng_base,
++        rowvals, i_rank, t_rank, key_has_row, base_in_row,
++        row_len, base_style, stem_base0, freq_base, freq_max_log,
++        ak_base, ak_base_log, ak_max_log, counts, key_english, key_issue,
++        base_tr_log: (1.0 + base_row.tr as f64).ln(),
++        base_lf: (1.0 + base_row.f as f64).ln(),
++        base_bindu: base.chars().filter(|c| *c == 'ं').count() as f64,
++        base_chand: base.chars().filter(|c| *c == 'ँ').count() as f64,
++        base_lbf: base.chars().count() as f64,
++        key_lwf: key.chars().count().max(1) as f64,
++        smb: key_suf_match(key, &base),
++        fbz: if base_row.f == 0 { 1.0 } else { 0.0 },
++        fbl: if base_row.f <= 2 { 1.0 } else { 0.0 },
++        base_has_f: if base_row.f > 0 { 1.0 } else { 0.0 },
++    };
++    let fb = feature(&ctx, &base, &rows[0]);
++    let mut best = base.clone();
++    let mut best_sc = 0.0f64;
++    for (i, cand) in ctx.cs.iter().enumerate().skip(1) {
++        let fc = feature(&ctx, cand, &rows[i]);
++        let mut sc = 0.0f64;
++        for i in 0..NFEAT { sc += COEF[i] * (fc[i] - fb[i]); }
++        if sc > best_sc { best_sc = sc; best = cand.clone(); }
++    }
++    if let Ok(want) = std::env::var("NEPTYPE_STRICT_DEBUG") {
++        if want == "1" || want == key {
++            eprintln!("STRICT key={} base={} eng={:?}", key, base, ctx.eng);
++            eprintln!("STRICT ch={:?}", ctx.ch);
++            let fmt = |v: &[f64; NFEAT]| v.iter().map(|x| format!("{:.10e}", x)).collect::<Vec<_>>().join(",");
++            eprintln!("STRICT F base {} {}", base, fmt(&fb));
++            for (i, cand) in ctx.cs.iter().enumerate().skip(1) {
++                let f = feature(&ctx, cand, &rows[i]);
++                let sc: f64 = (0..NFEAT).map(|k| COEF[k] * (f[k] - fb[k])).sum();
++                eprintln!("STRICT F {} {:.6} {}", cand, sc, fmt(&f));
++            }
++        }
++    }
++    if best != base && best_sc > THRESHOLD {
++        let raw_by_clean: HashMap<String, String> = current.iter().map(|w| (clean(w), w.clone())).collect();
++            Some(raw_by_clean.get(&best).cloned().unwrap_or(best))
++    } else {
++            None
++    }
++}
+diff -ruN a/engine/src/translit.rs b/engine/src/translit.rs
+--- a/engine/src/translit.rs	2027-01-01 16:01:43
++++ b/engine/src/translit.rs	2027-01-02 11:43:33
+@@ -7,7 +7,7 @@
+ //! split of the dictionary's Roman-Nepali pairs (engine/examples/translit_train.rs; the
+ //! validation and test splits are never read). `decode` lists the most likely Nepali
+ //! spellings of a Roman word and `score` says how likely one given spelling is.
+-use std::{collections::HashMap, sync::OnceLock};
++use std::{cell::RefCell, collections::{HashMap, HashSet}, hash::{BuildHasherDefault, Hasher}, sync::OnceLock};
+ 
+ /// The model. It is embedded unless the build has `external-model` (Apple builds), which
+ /// maps the one copy shipped in the app bundle; see [`load_model_file`].
+@@ -58,7 +58,16 @@
+ const UNSEEN: i32 = -(20.0 * SCALE) as i32;
+ /// The longest context a model file may use (its own order may be shorter).
+ const CONTEXT: usize = 6;
++const HASH_SEED: u64 = 0xcbf29ce484222325;
++const HASH_MUL: u64 = 0x100000001b3;
++const HASH_FINAL: u64 = 0x9e3779b97f4a7c15;
+ 
++#[inline]
++fn hash_step(h: u64, id: u16) -> u64 {
++    let x = (h ^ id as u64).wrapping_mul(HASH_MUL);
++    x ^ (x >> 29)
++}
++
+ pub fn gram_hash(gram: &[u16]) -> u64 {
+     let mut h: u64 = 0xcbf29ce484222325 ^ gram.len() as u64;
+     for id in gram {
+@@ -100,23 +109,110 @@
+     out
+ }
+ 
++#[derive(Default)]
++struct FxHasher { hash: u64 }
++impl FxHasher {
++    #[inline]
++    fn add(&mut self, i: u64) {
++        self.hash = (self.hash.rotate_left(5) ^ i).wrapping_mul(0x517cc1b727220a95);
++    }
++}
++impl Hasher for FxHasher {
++    #[inline]
++    fn write(&mut self, bytes: &[u8]) {
++        let mut chunks = bytes.chunks_exact(8);
++        for c in &mut chunks {
++            self.add(u64::from_le_bytes(c.try_into().unwrap()));
++        }
++        let rem = chunks.remainder();
++        if !rem.is_empty() {
++            let mut tail = [0u8; 8];
++            tail[..rem.len()].copy_from_slice(rem);
++            self.add(u64::from_le_bytes(tail));
++        }
++        self.add(bytes.len() as u64);
++    }
++    #[inline] fn write_u8(&mut self, i: u8) { self.add(i as u64); }
++    #[inline] fn write_u16(&mut self, i: u16) { self.add(i as u64); }
++    #[inline] fn write_u32(&mut self, i: u32) { self.add(i as u64); }
++    #[inline] fn write_u64(&mut self, i: u64) { self.add(i); }
++    #[inline] fn write_usize(&mut self, i: usize) { self.add(i as u64); }
++    #[inline] fn finish(&self) -> u64 { self.hash }
++}
++type FastBuild = BuildHasherDefault<FxHasher>;
++type FastSet<T> = HashSet<T, FastBuild>;
++type FastMap<K, V> = HashMap<K, V, FastBuild>;
++
++#[derive(Clone)]
++struct OwnedPath {
++    score: i32,
++    context: [u16; CONTEXT],
++    out: String,
++}
++struct DecodeCache {
++    model: usize,
++    beam: usize,
++    want: usize,
++    word: String,
++    prev: Vec<OwnedPath>,
++    last: Vec<OwnedPath>,
++    result: Vec<(i32, String)>,
++}
++thread_local! {
++    static DECODE_CACHE: RefCell<Vec<DecodeCache>> = const { RefCell::new(Vec::new()) };
++    static EOS_CACHE: RefCell<FastMap<u64, (usize, i32)>> = RefCell::new(FastMap::default());
++    static TRANS_CACHE: RefCell<FastMap<u64, (usize, i32)>> = RefCell::new(FastMap::default());
++}
++#[derive(Clone, Copy)]
++struct Prep {
++    pen: [i32; CONTEXT + 2],
++    q: [u64; CONTEXT + 1],
++}
++
+ pub struct Model<'a> {
+     order: usize,
+     /// The Nepali side of each unit; ids 0 and 1 are the word start and end.
+     nepali: Vec<&'a str>,
+-    /// Units by their Roman letters.
+-    by_roman: HashMap<&'a [u8], Vec<u16>>,
++    /// Units by their one- and two-letter Roman spelling.
++    by1: [Vec<u16>; 26],
++    by2: Vec<Vec<u16>>,
+     table: &'a [u8],
+     slots: usize,
++    mul: u64,
+ }
+ 
+-#[derive(Clone)]
++#[derive(Clone, Copy)]
+ struct Path {
+     score: i32,
+     context: [u16; CONTEXT],
+-    out: String,
++    off: u32,
++    len: u16,
+ }
+ 
++#[inline]
++fn out_slice<'a>(arena: &'a [u8], p: &Path) -> &'a str {
++    let start = p.off as usize;
++    unsafe { std::str::from_utf8_unchecked(&arena[start..start + p.len as usize]) }
++}
++
++fn load_owned(list: &[OwnedPath], arena: &mut Vec<u8>) -> Vec<Path> {
++    let mut out = Vec::with_capacity(list.len());
++    for p in list {
++        let off = arena.len();
++        arena.extend_from_slice(p.out.as_bytes());
++        out.push(Path { score: p.score, context: p.context, off: off as u32, len: p.out.len() as u16 });
++    }
++    out
++}
++
++fn save_owned(paths: &[Path], arena: &[u8]) -> Vec<OwnedPath> {
++    paths.iter().map(|p| OwnedPath {
++        score: p.score,
++        context: p.context,
++        out: out_slice(arena, p).to_string(),
++    }).collect()
++}
++
+ impl<'a> Model<'a> {
+     pub fn parse(data: &'a [u8]) -> Option<Self> {
+         if data.len() < 20 || &data[..8] != MAGIC {
+@@ -126,7 +222,8 @@
+         let (order, count) = (u32at(8), u32at(12));
+         let mut at = 16;
+         let mut nepali = vec!["", ""];
+-        let mut by_roman: HashMap<&[u8], Vec<u16>> = HashMap::new();
++        let mut by1: [Vec<u16>; 26] = std::array::from_fn(|_| Vec::new());
++        let mut by2: Vec<Vec<u16>> = vec![Vec::new(); 26 * 26];
+         for id in 0..count {
+             let len = data[at] as usize;
+             let roman = &data[at + 1..at + 1 + len];
+@@ -134,55 +231,266 @@
+             let len = data[at] as usize;
+             nepali.push(std::str::from_utf8(&data[at + 1..at + 1 + len]).ok()?);
+             at += 1 + len;
+-            by_roman.entry(roman).or_default().push(id as u16 + 2);
++            let unit = id as u16 + 2;
++            if roman.len() == 1 && roman[0].is_ascii_lowercase() {
++                by1[(roman[0] - b'a') as usize].push(unit);
++            } else if roman.len() == 2 && roman[0].is_ascii_lowercase() && roman[1].is_ascii_lowercase() {
++                by2[((roman[0] - b'a') as usize) * 26 + (roman[1] - b'a') as usize].push(unit);
++            }
+         }
+         let size = u32at(at);
+         let table = &data[at + 4..at + 4 + size * 8];
+-        Some(Self { order: order.min(CONTEXT + 1), nepali, by_roman, table, slots: size })
++        let mul = ((1u128 << 64) / size as u128) as u64;
++        Some(Self { order: order.min(CONTEXT + 1), nepali, by1, by2, table, slots: size, mul })
+     }
+     pub fn shared() -> Option<&'static Model<'static>> {
+         static SHARED: OnceLock<Option<Model<'static>>> = OnceLock::new();
+         SHARED.get_or_init(|| Model::parse(model())).as_ref()
+     }
+-    fn lookup(&self, gram: &[u16]) -> Option<(i16, i16)> {
+-        let h = gram_hash(gram);
++    #[inline]
++    fn lookup_hash(&self, h: u64) -> Option<(i16, i16)> {
+         let fingerprint = ((h >> 32) as u32) | 1;
+-        let mut at = (h % self.slots as u64) as usize;
++        let q = ((h as u128 * self.mul as u128) >> 64) as u64;
++        let mut r = h.wrapping_sub(q * self.slots as u64);
++        if r >= self.slots as u64 { r -= self.slots as u64; }
++        let mut at = r as usize;
+         loop {
+-            let entry = &self.table[at * 8..at * 8 + 8];
+-            let found = u32::from_le_bytes(entry[..4].try_into().unwrap());
++            let entry = u64::from_le_bytes(self.table[at * 8..at * 8 + 8].try_into().unwrap());
++            let found = entry as u32;
+             if found == 0 {
+                 return None;
+             }
+             if found == fingerprint {
+-                return Some((i16::from_le_bytes(entry[4..6].try_into().unwrap()), i16::from_le_bytes(entry[6..8].try_into().unwrap())));
++                return Some(((entry >> 32) as u16 as i16, (entry >> 48) as u16 as i16));
+             }
+-            at = (at + 1) % self.slots;
++            at += 1;
++            if at == self.slots { at = 0; }
+         }
+     }
+-    /// What backing off from each context, longest first, costs in total so far. The same
+-    /// for every unit that follows `context`.
+-    fn penalties(&self, context: &[u16; CONTEXT]) -> [i32; CONTEXT + 2] {
+-        let mut out = [0i32; CONTEXT + 2];
+-        for skip in (CONTEXT + 1 - self.order)..=CONTEXT {
+-            let bow = if skip < CONTEXT { self.lookup(&context[skip..]).map_or(NO_VALUE, |(_, b)| b) } else { NO_VALUE };
+-            out[skip + 1] = out[skip] + if bow == NO_VALUE { 0 } else { bow as i32 };
++    #[inline]
++    fn context_tail_key(&self, context: &[u16; CONTEXT]) -> Option<u64> {
++        let tail = self.order - 1;
++        if tail > 5 || self.nepali.len() > 4096 { return None; }
++        let start = CONTEXT - tail;
++        let mut k = 0u64;
++        for i in start..CONTEXT { k = (k << 12) | context[i] as u64; }
++        Some(k)
++    }
++    /// End-of-word score after `context`, which depends only on its last order-1 units.
++    #[inline]
++    fn eos_bonus(&self, context: &[u16; CONTEXT]) -> i32 {
++        let Some(key) = self.context_tail_key(context) else {
++            return self.score_prepared(&self.prepare(context), EOS);
++        };
++        let mid = self as *const Self as usize;
++        EOS_CACHE.with(|cell| {
++            let mut cache = cell.borrow_mut();
++            if let Some(&(model, bonus)) = cache.get(&key) {
++                if model == mid { return bonus; }
++            }
++            let bonus = self.score_prepared(&self.prepare(context), EOS);
++            if cache.len() >= 16384 { cache.clear(); }
++            cache.insert(key, (mid, bonus));
++            bonus
++        })
++    }
++    /// Hash states and back-off penalties for the contexts following one path.
++    fn prepare(&self, context: &[u16; CONTEXT]) -> Prep {
++        let tail = self.order - 1;
++        let mut q = [0u64; CONTEXT + 1];
++        let mut p = [0u64; CONTEXT + 1];
++        for k in 0..=tail {
++            let start = CONTEXT - k;
++            let mut hq = HASH_SEED ^ (k as u64 + 1);
++            let mut hp = HASH_SEED ^ k as u64;
++            for i in start..CONTEXT {
++                hq = hash_step(hq, context[i]);
++                hp = hash_step(hp, context[i]);
++            }
++            q[k] = hq;
++            p[k] = hp;
+         }
+-        out
++        let mut pen = [0i32; CONTEXT + 2];
++        let first = CONTEXT + 1 - self.order;
++        for skip in first..=CONTEXT {
++            let k = CONTEXT - skip;
++            let bow = if k > 0 {
++                self.lookup_hash(p[k].wrapping_mul(HASH_FINAL)).map_or(NO_VALUE, |(_, b)| b)
++            } else { NO_VALUE };
++            pen[skip + 1] = pen[skip] + if bow == NO_VALUE { 0 } else { bow as i32 };
++        }
++        Prep { pen, q }
+     }
+-    /// How likely `unit` is after `context`, backing off to shorter contexts.
+-    fn unit_score(&self, context: &[u16; CONTEXT], penalties: &[i32; CONTEXT + 2], unit: u16) -> i32 {
+-        let mut gram = [0u16; CONTEXT + 1];
+-        for skip in (CONTEXT + 1 - self.order)..=CONTEXT {
+-            let n = CONTEXT - skip;
+-            gram[..n].copy_from_slice(&context[skip..]);
+-            gram[n] = unit;
+-            if let Some((p, _)) = self.lookup(&gram[..=n]).filter(|(p, _)| *p != NO_VALUE) {
+-                return penalties[skip] + p as i32;
++    #[inline]
++    fn score_prepared(&self, prep: &Prep, unit: u16) -> i32 {
++        let first = CONTEXT + 1 - self.order;
++        for skip in first..=CONTEXT {
++            let k = CONTEXT - skip;
++            let h = hash_step(prep.q[k], unit).wrapping_mul(HASH_FINAL);
++            if let Some((p, _)) = self.lookup_hash(h) {
++                if p != NO_VALUE {
++                    return prep.pen[skip] + p as i32;
++                }
+             }
+         }
+-        penalties[CONTEXT + 1] + UNSEEN
++        prep.pen[CONTEXT + 1] + UNSEEN
+     }
++    /// The `beam` best distinct paths by (out, context tail), matching what `step`
++    /// and `seed_size2` keep. Sorts and compacts in place.
++    fn trim_paths(&self, paths: &mut Vec<Path>, arena: &[u8], beam: usize) {
++        let used = CONTEXT + 1 - self.order;
++        paths.sort_unstable_by(|a, b| {
++            b.score.cmp(&a.score).then_with(|| out_slice(arena, a).cmp(out_slice(arena, b)))
++        });
++        let mut seen: FastSet<(&str, [u16; CONTEXT])> = FastSet::with_capacity_and_hasher(beam * 2, FastBuild::default());
++        let mut w = 0usize;
++        for r in 0..paths.len() {
++            if w >= beam { break; }
++            let path = paths[r];
++            let mut tail = [0u16; CONTEXT];
++            tail[..CONTEXT - used].copy_from_slice(&path.context[used..]);
++            if seen.insert((out_slice(arena, &path), tail)) {
++                paths[w] = path;
++                w += 1;
++            }
++        }
++        paths.truncate(w);
++    }
++    /// Extend one letter position of the decoder beam.
++    fn step(&self, i: usize, letters: &[u8], beam: usize, paths: &[Path], arena: &mut Vec<u8>, allow: &impl Fn(&str, bool) -> bool, beams: &mut [Vec<Path>]) {
++        let n = letters.len();
++        let c0 = (letters[i] - b'a') as usize;
++        let has2 = i + 1 < n;
++        let c1 = if has2 { (letters[i + 1] - b'a') as usize } else { 0 };
++        // All branches at this letter position share the same unit list and score only
++        // depends on the last order-1 units: compute the branch scores once per tail.
++        let cacheable = self.order >= 2 && self.order <= 5 && self.nepali.len() <= 4096;
++        let keys: Vec<u64> = paths.iter().map(|p| {
++            if cacheable {
++                self.context_tail_key(&p.context).unwrap_or_else(|| {
++                    let mut h = 0xcbf29ce484222325u64;
++                    for &u in &p.context { h = hash_step(h, u); }
++                    h
++                })
++            } else {
++                let mut h = 0xcbf29ce484222325u64;
++                for &u in &p.context { h = hash_step(h, u); }
++                h
++            }
++        }).collect();
++        let mut order_idx: Vec<usize> = (0..paths.len()).collect();
++        order_idx.sort_unstable_by_key(|&i| keys[i]);
++        let mut scores: Vec<(u16, usize, i32)> = Vec::with_capacity(self.by1[c0].len() + if has2 { self.by2[c0 * 26 + c1].len() } else { 0 });
++        let mut pos = 0usize;
++        let mid = self as *const Self as usize;
++        while pos < order_idx.len() {
++            let key = keys[order_idx[pos]];
++            let rep = paths[order_idx[pos]];
++            scores.clear();
++            TRANS_CACHE.with(|cell| {
++                let mut cache = cell.borrow_mut();
++                let mut prep: Option<Prep> = None;
++                let mut push_score = |unit: u16, size: usize, cache: &mut FastMap<u64, (usize, i32)>, prep: &mut Option<Prep>| {
++                    let sc = if cacheable {
++                        let full = (key << 12) | unit as u64;
++                        if let Some(&(model, sc)) = cache.get(&full) {
++                            if model == mid {
++                                sc
++                            } else {
++                                let p = *prep.get_or_insert_with(|| self.prepare(&rep.context));
++                                let sc = self.score_prepared(&p, unit);
++                                cache.insert(full, (mid, sc));
++                                sc
++                            }
++                        } else {
++                            let p = *prep.get_or_insert_with(|| self.prepare(&rep.context));
++                            let sc = self.score_prepared(&p, unit);
++                            if cache.len() >= 65536 { cache.clear(); }
++                            cache.insert(full, (mid, sc));
++                            sc
++                        }
++                    } else {
++                        let p = *prep.get_or_insert_with(|| self.prepare(&rep.context));
++                        self.score_prepared(&p, unit)
++                    };
++                    scores.push((unit, size, sc));
++                };
++                for &unit in &self.by1[c0] { push_score(unit, 1, &mut cache, &mut prep); }
++                if has2 {
++                    for &unit in &self.by2[c0 * 26 + c1] { push_score(unit, 2, &mut cache, &mut prep); }
++                }
++            });
++            while pos < order_idx.len() && keys[order_idx[pos]] == key {
++                let path = paths[order_idx[pos]];
++                for &(unit, size, sc) in &scores {
++                    let piece = self.nepali[unit as usize];
++                    let start = arena.len();
++                    let poff = path.off as usize;
++                    let plen = path.len as usize;
++                    arena.extend_from_within(poff..poff + plen);
++                    arena.extend_from_slice(piece.as_bytes());
++                    let olen = arena.len() - start;
++                    let ok = unsafe {
++                        let out = std::str::from_utf8_unchecked(&arena[start..arena.len()]);
++                        allow(out, false)
++                    };
++                    if !ok {
++                        arena.truncate(start);
++                        continue;
++                    }
++                    let mut context = path.context;
++                    context.rotate_left(1);
++                    context[CONTEXT - 1] = unit;
++                    beams[i + size].push(Path {
++                        score: path.score + sc,
++                        context,
++                        off: start as u32,
++                        len: olen as u16,
++                    });
++                }
++                pos += 1;
++            }
++        }
++        if i + 1 < n {
++            self.trim_paths(&mut beams[i + 1], arena, beam);
++        }
++    }
++    /// Add only the two-letter transitions from position `i` (used when a longer
++    /// prefix reuses a cached beam: the old word ended at i, so that branch was not taken).
++    fn seed_size2(&self, i: usize, letters: &[u8], _beam: usize, paths: &[Path], arena: &mut Vec<u8>, allow: &impl Fn(&str, bool) -> bool, beams: &mut [Vec<Path>]) {
++        let c0 = (letters[i] - b'a') as usize;
++        let c1 = (letters[i + 1] - b'a') as usize;
++        for path in paths {
++            let path = *path;
++            let prep = self.prepare(&path.context);
++            for &unit in &self.by2[c0 * 26 + c1] {
++                let piece = self.nepali[unit as usize];
++                let start = arena.len();
++                let poff = path.off as usize;
++                let plen = path.len as usize;
++                arena.extend_from_within(poff..poff + plen);
++                arena.extend_from_slice(piece.as_bytes());
++                let olen = arena.len() - start;
++                let ok = unsafe {
++                    let out = std::str::from_utf8_unchecked(&arena[start..arena.len()]);
++                    allow(out, false)
++                };
++                if !ok {
++                    arena.truncate(start);
++                    continue;
++                }
++                let mut context = path.context;
++                context.rotate_left(1);
++                context[CONTEXT - 1] = unit;
++                beams[i + 2].push(Path {
++                    score: path.score + self.score_prepared(&prep, unit),
++                    context,
++                    off: start as u32,
++                    len: olen as u16,
++                });
++            }
++        }
++    }
+     /// The most likely Nepali spellings of the lowercase Roman `word`, best first, with
+     /// their scores. `allow(text, complete)` can reject a partial or finished spelling.
+     pub fn decode_where(&self, word: &str, beam: usize, want: usize, allow: impl Fn(&str, bool) -> bool) -> Vec<(i32, String)> {
+@@ -191,61 +499,109 @@
+         if n == 0 || n > 40 || !letters.iter().all(u8::is_ascii_lowercase) {
+             return vec![];
+         }
++        let mut arena: Vec<u8> = Vec::with_capacity(n * 1024);
+         let mut beams: Vec<Vec<Path>> = vec![Vec::new(); n + 1];
+-        beams[0].push(Path { score: 0, context: [BOS; CONTEXT], out: String::new() });
++        beams[0].push(Path { score: 0, context: [BOS; CONTEXT], off: 0, len: 0 });
+         for i in 0..n {
+-            let mut paths = std::mem::take(&mut beams[i]);
+-            paths.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.out.cmp(&b.out)));
+-            let mut seen: Vec<(&str, [u16; CONTEXT])> = Vec::new();
+-            let mut kept: Vec<&Path> = Vec::new();
+-            for path in &paths {
+-                if kept.len() >= beam {
+-                    break;
+-                }
+-                // Paths are the same state when the units the model looks back at match.
+-                let used = CONTEXT + 1 - self.order;
+-                if !seen.iter().any(|(out, context)| *out == path.out && context[used..] == path.context[used..]) {
+-                    seen.push((&path.out, path.context));
+-                    kept.push(path);
+-                }
++            let paths = std::mem::take(&mut beams[i]);
++            self.step(i, letters, beam, &paths, &mut arena, &allow, &mut beams);
++        }
++        let paths = std::mem::take(&mut beams[n]);
++        let mut best: FastMap<&str, i32> = FastMap::with_capacity_and_hasher(paths.len(), FastBuild::default());
++        for path in &paths {
++            let out = out_slice(&arena, path);
++            if out.is_empty() || !allow(out, true) {
++                continue;
+             }
+-            for path in kept {
+-                let penalties = self.penalties(&path.context);
+-                for size in 1..=MAX_ROMAN.min(n - i) {
+-                    let Some(units) = self.by_roman.get(&letters[i..i + size]) else { continue };
+-                    for &unit in units {
+-                        let piece = self.nepali[unit as usize];
+-                        let mut out = String::with_capacity(path.out.len() + piece.len());
+-                        out.push_str(&path.out);
+-                        out.push_str(piece);
+-                        if !allow(&out, false) {
+-                            continue;
+-                        }
+-                        let mut context = path.context;
+-                        context.rotate_left(1);
+-                        context[CONTEXT - 1] = unit;
+-                        beams[i + size].push(Path { score: path.score + self.unit_score(&path.context, &penalties, unit), context, out });
+-                    }
++            let score = path.score + self.eos_bonus(&path.context);
++            match best.get_mut(out) {
++                Some(old) => { if score > *old { *old = score; } }
++                None => { best.insert(out, score); }
++            }
++        }
++        let mut scored: Vec<(i32, &str)> = best.into_iter().map(|(out, score)| (score, out)).collect();
++        scored.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
++        scored.truncate(want);
++        scored.into_iter().map(|(score, out)| (score, out.to_string())).collect()
++    }
++    pub fn decode(&self, word: &str, beam: usize, want: usize) -> Vec<(i32, String)> {
++        let letters = word.as_bytes();
++        let n = letters.len();
++        if n == 0 || n > 40 || !letters.iter().all(u8::is_ascii_lowercase) {
++            return vec![];
++        }
++        let mid = self as *const Self as usize;
++        let mut start = 0usize;
++        let mut saved_prev: Vec<OwnedPath> = Vec::new();
++        let mut saved_last: Vec<OwnedPath> = Vec::new();
++        let mut hit_result: Option<Vec<(i32, String)>> = None;
++        DECODE_CACHE.with(|cell| {
++            let mut cache = cell.borrow_mut();
++            if let Some(pos) = cache.iter().position(|e| e.model == mid && e.beam == beam && e.want == want) {
++                if cache[pos].word == word {
++                    hit_result = Some(cache[pos].result.clone());
++                } else if word.len() > cache[pos].word.len() && word.starts_with(&cache[pos].word) {
++                    let e = cache.remove(pos);
++                    start = e.word.len();
++                    saved_prev = e.prev;
++                    saved_last = e.last;
+                 }
+             }
++        });
++        if let Some(r) = hit_result { return r; }
++        let allow = |_: &str, _: bool| true;
++        let mut arena: Vec<u8> = Vec::with_capacity(n * 2048);
++        let mut beams: Vec<Vec<Path>> = vec![Vec::new(); n + 1];
++        if start > 0 {
++            beams[start] = load_owned(&saved_last, &mut arena);
++            let prev = load_owned(&saved_prev, &mut arena);
++            self.seed_size2(start - 1, letters, beam, &prev, &mut arena, &allow, &mut beams);
++        } else {
++            beams[0].push(Path { score: 0, context: [BOS; CONTEXT], off: 0, len: 0 });
+         }
+-        let mut finished: Vec<(i32, String)> = Vec::new();
+-        for path in std::mem::take(&mut beams[n]) {
+-            if path.out.is_empty() || !allow(&path.out, true) {
+-                continue;
++        let mut prev_snapshot: Vec<OwnedPath> = Vec::new();
++        for i in start..n {
++            let paths = std::mem::take(&mut beams[i]);
++            if i + 1 == n {
++                prev_snapshot = save_owned(&paths, &arena);
+             }
+-            let score = path.score + self.unit_score(&path.context, &self.penalties(&path.context), EOS);
+-            match finished.iter_mut().find(|(_, out)| *out == path.out) {
+-                Some(entry) => entry.0 = entry.0.max(score),
+-                None => finished.push((score, path.out)),
++            self.step(i, letters, beam, &paths, &mut arena, &allow, &mut beams);
++        }
++        let paths = std::mem::take(&mut beams[n]);
++        let mut top_last = paths.clone();
++        self.trim_paths(&mut top_last, &arena, beam);
++        let cached_last = save_owned(&top_last, &arena);
++        // Final scores, deduplicated by output, best first.
++        let mut best: FastMap<&str, i32> = FastMap::with_capacity_and_hasher(paths.len(), FastBuild::default());
++        for path in &paths {
++            let out = out_slice(&arena, path);
++            if out.is_empty() { continue; }
++            let score = path.score + self.eos_bonus(&path.context);
++            match best.get_mut(out) {
++                Some(old) => { if score > *old { *old = score; } }
++                None => { best.insert(out, score); }
+             }
+         }
+-        finished.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+-        finished.truncate(want);
++        let mut scored: Vec<(i32, &str)> = best.into_iter().map(|(out, score)| (score, out)).collect();
++        let cmp = |a: &(i32, &str), b: &(i32, &str)| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1));
++        if scored.len() > want {
++            scored.select_nth_unstable_by(want - 1, cmp);
++            scored.truncate(want);
++        }
++        scored.sort_unstable_by(cmp);
++        let finished: Vec<(i32, String)> = scored.into_iter().map(|(score, out)| (score, out.to_string())).collect();
++        DECODE_CACHE.with(|cell| {
++            let mut cache = cell.borrow_mut();
++            if let Some(pos) = cache.iter().position(|e| e.model == mid && e.beam == beam && e.want == want) {
++                cache.remove(pos);
++            }
++            if cache.len() >= 4 { cache.remove(0); }
++            cache.push(DecodeCache {
++                model: mid, beam, want, word: word.to_string(),
++                prev: prev_snapshot, last: cached_last, result: finished.clone(),
++            });
++        });
+         finished
+-    }
+-    pub fn decode(&self, word: &str, beam: usize, want: usize) -> Vec<(i32, String)> {
+-        self.decode_where(word, beam, want, |_, _| true)
+     }
+     /// How likely `word` is to be written as `target`; None when no chain of units gives it.
+     pub fn score(&self, word: &str, target: &str) -> Option<i32> {

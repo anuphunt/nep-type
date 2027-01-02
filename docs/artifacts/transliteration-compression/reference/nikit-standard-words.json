@@ -1,0 +1,74 @@
+{
+  "benchmark": {
+    "id": "nepalipi-public-words",
+    "version": "1.0.0",
+    "sha256": "7c5d0112e2824d1bbecd12965991abdf034a27131503ddeba1b34500ba2c2917"
+  },
+  "tool": {
+    "name": "NikitHamal/transliteration",
+    "version": "931605e2"
+  },
+  "predictionsSha256": "771df7a2332c926744b0eba865407b6657fa2ef812e4831076ca817f925c2f60",
+  "suites": [
+    {
+      "id": "balanced-2000",
+      "label": "Balanced public sample",
+      "n": 2000,
+      "firstCount": 1487,
+      "withinThreeCount": 1779,
+      "withinFiveCount": 1828,
+      "first": 0.7435,
+      "withinThree": 0.8895,
+      "withinFive": 0.914,
+      "edits": 868,
+      "referenceCharacters": 15173,
+      "cer": 0.05720688064324787,
+      "emptyCount": 0
+    },
+    {
+      "id": "public-full",
+      "label": "Public union: test + 7 validation names",
+      "n": 4092,
+      "firstCount": 3003,
+      "withinThreeCount": 3585,
+      "withinFiveCount": 3689,
+      "first": 0.7338709677419355,
+      "withinThree": 0.876099706744868,
+      "withinFive": 0.9015151515151515,
+      "edits": 1900,
+      "referenceCharacters": 31097,
+      "cer": 0.06109914139627617,
+      "emptyCount": 0
+    },
+    {
+      "id": "frequent-2000",
+      "label": "Frequent-word corpus",
+      "n": 2000,
+      "firstCount": 1740,
+      "withinThreeCount": 1912,
+      "withinFiveCount": 1924,
+      "first": 0.87,
+      "withinThree": 0.956,
+      "withinFive": 0.962,
+      "edits": 414,
+      "referenceCharacters": 17379,
+      "cer": 0.023821853961677887,
+      "emptyCount": 0
+    },
+    {
+      "id": "entities-2000",
+      "label": "Named entities: test + 7 validation inputs",
+      "n": 2000,
+      "firstCount": 1191,
+      "withinThreeCount": 1592,
+      "withinFiveCount": 1682,
+      "first": 0.5955,
+      "withinThree": 0.796,
+      "withinFive": 0.841,
+      "edits": 1453,
+      "referenceCharacters": 12891,
+      "cer": 0.11271429679621442,
+      "emptyCount": 0
+    }
+  ]
+}

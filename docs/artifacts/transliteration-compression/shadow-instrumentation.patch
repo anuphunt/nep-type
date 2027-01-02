@@ -1,0 +1,95 @@
+--- a/engine/src/dictionary.rs
++++ b/engine/src/dictionary.rs
+@@ -48,6 +48,11 @@
+         bytes: usize,
+         id: String,
+     }
++    // Shadow audit build only: allow an experiment pack named by the environment.
++    if let (Ok(bytes), Ok(want_id)) = (std::env::var("NEPTYPE_SHADOW_PACK_BYTES"), std::env::var("NEPTYPE_SHADOW_PACK_ID")) {
++        let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
++        return data.len() == bytes.parse::<usize>().unwrap_or(usize::MAX) && data.starts_with(b"NEPTYPE3") && id == want_id;
++    }
+     let Ok(expected) = serde_json::from_str::<Identity>(MANIFEST) else { return false };
+     let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
+     data.len() == expected.bytes && data.starts_with(b"NEPTYPE3") && id == expected.id
+@@ -168,6 +173,22 @@
+         assert!(shift < usize::BITS as usize, "Oversized dictionary integer");
+     }
+ }
++fn pool_log(kind: &str, text: &str) {
++    use std::io::Write as _;
++    static LOG: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> = std::sync::OnceLock::new();
++    let log = LOG.get_or_init(|| {
++        std::env::var_os("NEPTYPE_POOL_LOG").and_then(|p| {
++            let mut name = p.into_string().ok()?;
++            name.push_str(&format!(".{}", std::process::id()));
++            std::fs::OpenOptions::new().create(true).append(true).open(name).ok()
++        }).map(std::sync::Mutex::new)
++    });
++    if let Some(file) = log {
++        if let Ok(mut f) = file.lock() {
++            let _ = writeln!(f, "{kind}\t{text}");
++        }
++    }
++}
+ impl Dictionaries {
+     pub fn shared() -> &'static Self {
+         static DATA: OnceLock<Dictionaries> = OnceLock::new();
+@@ -381,18 +402,54 @@
+     }
+     /// Whether `word` is a spelling in the inventory.
+     pub fn spelled(&self, word: &str) -> bool {
+-        self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok()
+-            || (!held_out(word) && self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes()))
++        if self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok() {
++            return true;
++        }
++        if held_out(word) {
++            return false;
++        }
++        let hit = self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes());
++        if hit {
++            pool_log("S", word);
++        }
++        hit
+     }
+     /// Whether any inventory spelling starts with `prefix`.
+     pub fn spelling_starts(&self, prefix: &str) -> bool {
+         let at = self.reviewed.partition_point(|w| w.as_str() < prefix);
+-        self.reviewed.get(at).is_some_and(|w| w.starts_with(prefix)) || self.spelling_from(prefix.as_bytes()).is_some_and(|found| found.starts_with(prefix.as_bytes()))
++        if self.reviewed.get(at).is_some_and(|w| w.starts_with(prefix)) {
++            return true;
++        }
++        if let Some(found) = self.spelling_from(prefix.as_bytes()) {
++            if found.starts_with(prefix.as_bytes()) {
++                if let Ok(text) = std::str::from_utf8(&found) {
++                    pool_log("P", text);
++                }
++                return true;
++            }
++        }
++        false
+     }
+     fn lookup(&self, key: &str, data: &[u8]) -> Vec<String> {
+         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+             return vec![];
+         }
++        {
++            use std::io::Write as _;
++            static LOG: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> = std::sync::OnceLock::new();
++            let log = LOG.get_or_init(|| {
++                std::env::var_os("NEPTYPE_LOOKUP_LOG").and_then(|p| {
++                    let mut name = p.into_string().ok()?;
++                    name.push_str(&format!(".{}", std::process::id()));
++                    std::fs::OpenOptions::new().create(true).append(true).open(name).ok()
++                }).map(std::sync::Mutex::new)
++            });
++            if let Some(file) = log {
++                if let Ok(mut f) = file.lock() {
++                    let _ = writeln!(f, "{key}");
++                }
++            }
++        }
+         let count = u32at(data, 0);
+         let base = 4 + count * 4;
+         let block_key = |i: usize| {
