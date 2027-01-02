@@ -1530,11 +1530,24 @@ fn khai_before_a_finished_meal_is_khaai() {
             ("khai sakiyo", "खाई सकियो"),
             ("khai haleko", "खाई हालेको"),
             ("khai raheko", "खाई रहेको"),
+            ("khai rahyo", "खाई रह्यो"),
+            ("khai rahanchha", "खाई रहन्छ"),
+            ("khai diyo", "खाई दियो"),
+            ("usle bhat khai diyo", "उसले भात खाई दियो"),
+            ("bhat khai", "भात खाई"),
             ("bhat khai sakchu", "भात खाई सक्छु"),
             ("maile khana khai sake", "मैले खाना खाई सकेँ"),
             ("khai", "खै"),
             ("khai kaha", "खै कहाँ"),
             ("khai ta", "खै त"),
+            ("khai k bhayo", "खै के भयो"),
+            ("khai tha chaina", "खै थ छैन"),
+            ("khai diyeko", "खै दिएको"),
+            ("khai diyena", "खै दिएन"),
+            ("khai deu", "खै देउ"),
+            ("khai rahechha", "खै रहेछ"),
+            ("khai rahenachha", "खै रहेनछ"),
+            ("khai hera", "खै हेर"),
             ("khai sakchu", "खै सक्छु"),
             ("khai malai thaha chaina", "खै मलाई थाहा छैन"),
             ("mero kalam khai", "मेरो कलम खै"),
@@ -1548,7 +1561,9 @@ fn khai_before_a_finished_meal_is_khaai() {
         assert_eq!(typed(&["khana"])[0], "खाई");
         assert_eq!(typed(&["bhat"])[0], "खाई");
         assert_eq!(typed(&["kalam"])[0], "खै");
+        assert_eq!(typed(&[])[0], "खै");
         assert!(typed(&[]).iter().any(|c| c == "खाई"));
+        assert!(typed(&["bhat"]).iter().any(|c| c == "खै"));
     }
 }
 

@@ -632,12 +632,13 @@ pub(crate) fn theft_verb(written: &str) -> bool {
     matches!(word.as_str(), "भयो" | "हुन्छ" | "भएको" | "हुने") || (word.starts_with("गर") && !["गरिब", "गरीब", "गरिमा", "गरम", "गरुड", "गरल", "गर्भ", "गर्मी", "गर्व", "गर्दन", "गर्जन", "गर्त"].iter().any(|w| word.starts_with(w)))
 }
 /// Whether the verb after khai says the eating is finished: a form of हाल्नु, a past form of
-/// सक्नु, or रहेको. Other forms of सक्नु and राख्नु count only after a word (khana khai sakchu),
-/// as khai sakdina can also be खै, सक्दिन.
+/// सक्नु, a form of रहनु (not रहेछ or रहेनछ, which also follow खै), or दियो, दिएछ or दिएर. Other
+/// forms of सक्नु and राख्नु count only after a word (khana khai sakchu), as khai sakdina can also
+/// be खै, सक्दिन, and khai diyeko is खै, दिएको?
 pub(crate) fn eating_done(typed: &str, written: &str, after_word: bool) -> bool {
     let starts = |list: &[&str]| list.iter().any(|v| written.starts_with(v));
     typed == "hale"
-        || starts(&["हाल्", "हाले", "हाली", "सक्य", "सके", "सकि", "रहेको", "रहेका", "रहेकी"]) && !starts(&["सकिन्", "सकिँ"])
+        || starts(&["हाल्", "हाले", "हाली", "सक्य", "सके", "सकि", "रह्य", "रहे", "रहन्", "रहँदा", "दियो", "दिएछ", "दिएर"]) && !starts(&["सकिन्", "सकिँ", "रहेछ", "रहेन"])
         || after_word && starts(&["सक्", "सकिन्", "राख्", "राखे"])
 }
 /// Whether the word before khai is a meal that is eaten.
