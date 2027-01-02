@@ -735,9 +735,25 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // Double space
         clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_nepali_full_stop", first("ma") + "। ")
+        clear(); write("namaste"); press("Space"); press("Space"); textIs("double_space_nepali_vowel_sign", first("namaste") + "। ")
         clear(); selectMode("English"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
         check("language_english", find("Typing mode")?.accessibilityValue == "English")
         press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Typing mode")
+        clear(); press("Numbers and symbols"); press("5"); press("Space"); press("Space"); textIs("double_space_skips_number", "5  ")
+        func symbol(_ value: String) { press("Numbers and symbols"); press(value); press("Letters") }
+        for (name, close) in [("parenthesis", ")"), ("quote", "\"")] {
+            clear(); write("ma"); symbol(close); press("Space"); press("Space"); textIs("double_space_nepali_\(name)", first("ma") + close + "। ")
+            check("double_space_\(name)_caret_at_end", text.selectedRange == NSRange(location: text.text.utf16.count, length: 0))
+            press("Delete"); press("Delete"); textIs("double_space_\(name)_delete", first("ma") + close)
+            selectMode("English"); clear(); write("ok"); symbol(close); press("Space"); press("Space"); textIs("double_space_english_\(name)", "ok" + close + ". ")
+            clear(); symbol("5"); symbol(close); press("Space"); press("Space"); textIs("double_space_number_\(name)", "5" + close + "  ")
+            selectMode("Nepali + EN")
+        }
+        clear("घर x"); text.selectedRange = NSRange(location: 2, length: 0); keyboard.textDidChange(text); press("Space"); press("Space")
+        check("double_space_mid_text", text.text == "घर।  x" && text.selectedRange.location == 4)
+        selectMode("All Nepali"); clear(); press("Numbers and symbols"); press("३"); press("Space"); press("Space"); textIs("double_space_skips_nepali_number", "३  ")
+        selectMode("Nepali + EN")
+        clear(); write("ghar"); press("Choose " + first("ghar")); press("Space"); press("Space"); textIs("double_space_after_suggestion", first("ghar") + "। ")
 
         // Delete, stale suggestion, paging
         clear(); write("ma"); press("Delete"); textIs("delete_one_letter", "m"); press("Delete"); textIs("delete_whole_word", ""); check("composition_ended", !keyboard.testHasComposition)
@@ -2189,6 +2205,19 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("english_default_on_restore", find("Restore teh") != nil)
             press("Restore teh"); wait()
             reset()
+
+            // The Space that corrected a word is the first of a double Space.
+            for name in ["English", "Nepali + EN"] {
+                setTypingMode(name)
+                reset(); write("teh"); press("Space"); press("Space"); textIs("double_space_corrected_\(name)", "the. ")
+                check("double_space_corrected_done_\(name)", currentMarked() == "" && find("Restore teh") == nil && text.selectedRange.location == 5)
+                press("Delete"); textIs("double_space_corrected_delete_\(name)", "the."); press("Delete"); textIs("double_space_corrected_delete_again_\(name)", "the")
+                reset(); write("teh"); press("Space"); press("Space"); press("Space"); textIs("double_space_corrected_third_\(name)", "the.  ")
+                reset(); write("teh"); press("Space"); wait(0.6); press("Space"); textIs("double_space_corrected_slow_\(name)", "the  ")
+                reset(); write("teh"); press("Choose the"); press("Space"); textIs("double_space_tapped_correction_swallows_\(name)", "the ")
+                press("Space"); textIs("double_space_tapped_correction_\(name)", "the. ")
+            }
+            setTypingMode("English"); reset()
 
             // Off preserves existing English suggestions and Nepali + EN Session layout/conversion.
             setAutoCorrect(false)

@@ -408,6 +408,8 @@ final class KeyboardViewController: UIInputViewController {
         var boundary: String
         let editor: NepTypeDocumentEditing
         let document: UUID?
+        /// Tapping the correction added its space, so the next Space is the person's first.
+        var addedSpace = false
         var span: String { corrected + boundary }
     }
     private enum OwnedMarkState { case intact, lost, changed, selection, otherDocument }
@@ -2607,6 +2609,7 @@ final class KeyboardViewController: UIInputViewController {
             return false
         }
         applyPendingCorrection(pending, boundary: " ")
+        correctionRestore?.addedSpace = true
         lastSpaceTap = 0
         return true
     }
@@ -4385,9 +4388,34 @@ final class KeyboardViewController: UIInputViewController {
         if automaticSpace {
             // The suggestion already added this space.
             automaticSpace = false
-            if editor.contextBefore?.hasSuffix(" ") == true { updateKeyboard(); return }
+            if DoubleSpace.endsWithSpace(editor.contextBefore ?? "") {
+                lastSpaceTap = now
+                updateKeyboard()
+                return
+            }
         }
         if editor.hasSelection { forgetComposition() }
+        if let restore = correctionRestore, restore.addedSpace, restore.boundary == " ", !literalField, !hostAutocorrectionOff, restoreMarkState() == .intact {
+            correctionRestore?.addedSpace = false
+            lastSpaceTap = now
+            updateKeyboard()
+            return
+        }
+        // A field that stopped correcting since the last Space is not the one it was typed in.
+        let elapsed = lastSpaceTap == 0 || correctionRestore != nil && hostAutocorrectionOff ? -1 : now - lastSpaceTap
+        // A word corrected by the first Space is still marked: one write ends it, as releasing it
+        // and deleting its space in the same turn can hit a stale mark.
+        if let restore = correctionRestore, restoreMarkState() == .intact,
+           DoubleSpace.decide(before: restore.span, composing: session.isComposing, literalField: literalField, elapsed: elapsed) == .fullStop {
+            joinStep()
+            edit { editor.insertText(String(restore.span.dropLast()) + ". ") }
+            correctionRestore = nil
+            session.reset()
+            lastSpaceTap = 0
+            if page != .letters { page = .letters }
+            updateKeyboard()
+            return
+        }
         if correctionRestore != nil {
             let ok = releaseRestoreForBoundary()
             if !ok { updateKeyboard(); return }
@@ -4395,7 +4423,7 @@ final class KeyboardViewController: UIInputViewController {
         if !englishComposition.isEmpty {
             switch handleEnglishBoundary(" ") {
             case .handled:
-                lastSpaceTap = correctionRestore != nil ? 0 : now
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4404,6 +4432,7 @@ final class KeyboardViewController: UIInputViewController {
                 return
             case .literal:
                 insertLiteralCharacter(" ")
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4412,7 +4441,7 @@ final class KeyboardViewController: UIInputViewController {
         if let outcome = handleSessionPendingBoundary(" ") {
             switch outcome {
             case .handled:
-                lastSpaceTap = 0
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4421,6 +4450,7 @@ final class KeyboardViewController: UIInputViewController {
                 return
             case .literal:
                 insertLiteralCharacter(" ")
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4428,12 +4458,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         confirmOwnership()
         let before = editor.contextBefore ?? ""
-        if !session.isComposing, !literalField, now - lastSpaceTap < 0.5, before.hasSuffix(" "),
-           let previous = before.dropLast().last, previous.isLetter || previous.isNumber || ")\"'".contains(previous) {
-            let nepali = previous.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
+        if let decided = DoubleSpace.decide(before: before, composing: session.isComposing, literalField: literalField, elapsed: elapsed) {
             joinStep()
             edit { editor.deleteBackward() }
-            let mark = nepali ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."
+            let mark = decided == .purnabiram ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."
             edit(typed: mark + " ") { editor.insertText(mark + " ") }
             session.reset()
             lastSpaceTap = 0

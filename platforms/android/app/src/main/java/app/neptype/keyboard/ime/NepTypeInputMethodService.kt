@@ -3129,9 +3129,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         clearSwipeChoice()
         val now = SystemClock.uptimeMillis()
         if (automaticSpace) {
-            // The suggestion already added this space.
+            // The suggestion already added this space. After a correction the person's own Space wrote it.
             automaticSpace = false
-            if (before(1) == " ") { updateKeyboard(); return }
+            if (lastSpaceTap == 0L && DoubleSpace.endsWithSpace(before(1))) {
+                lastSpaceTap = now
+                updateKeyboard()
+                return
+            }
         }
         confirmOwnership()
         ensureLineState()
@@ -3150,14 +3154,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             updateKeyboard()
             return
         }
-        val context = before(3)
-        val previous = context.dropLast(1).lastOrNull()
-        if (!session.isComposing && !literalField && now - lastSpaceTap < 500 && context.endsWith(" ") && previous != null &&
-            (previous.isLetterOrDigit() || previous in ")\"'")) {
-            val nepali = previous.code in 0x0900..0x097F
+        val context = before(48)
+        val mark = DoubleSpace.decide(
+            context, session.isComposing, literalField,
+            if (lastSpaceTap == 0L) -1L else now - lastSpaceTap,
+        )
+        if (mark != null) {
             joinStep()
             edit { it.deleteSurroundingText(1, 0) }
-            insert((if (nepali) engine.purnabiram(context, session.language)?.mark ?: "।" else ".") + " ")
+            val written = if (mark == DoubleSpace.Mark.PURNABIRAM) engine.purnabiram(context, session.language)?.mark ?: "।" else "."
+            insert(written + " ")
             session.reset()
             lastSpaceTap = 0
         } else {
