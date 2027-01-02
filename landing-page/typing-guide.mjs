@@ -16,7 +16,14 @@ export const homeHelp = {
       ['3. Copy your Nepali text', 'Use the copy button and paste into your app. Save a copy before closing or reloading; the pad does not save drafts.']
     ],
     note: 'Nepali + EN keeps recognized English words. All Nepali writes English words in Nepali letters too. This is transliteration, so it changes the script rather than translating English sentences.',
-    guide: 'Read the Roman-to-Nepali typing guide', faq: 'More typing questions', mac: 'Set up offline Nepali typing on Mac'
+    keyboardHeading: 'Choose a Nepali keyboard',
+    keyboards: [
+      ['Roman Nepali', 'Type Nepali words by sound using familiar English letters. For example, namaste becomes नमस्ते; word suggestions let you choose the intended spelling. Try this method in the typing pad above.'],
+      ['Traditional Nepali', 'Type Devanagari letters directly using a fixed Nepali keyboard layout. This suits people who already know the layout, such as those who learned Traditional typing. NepType offers this mode on iPhone.'],
+      ['Built-in device keyboards', 'Many phones and computers offer a Nepali or Devanagari input option in their system keyboard settings. Available layouts vary by device; choose one that suits how you already type.']
+    ],
+    mobileLinks: [['Set up Nepali typing on iPhone', 'iphone'], ['Set up Nepali typing on Android', 'android']],
+    guide: 'Read the Nepali Unicode typing guide', faq: 'More typing questions', mac: 'Set up offline Nepali typing on Mac'
   },
   ne: {
     heading: 'अंग्रेजी अक्षरबाट नेपाली कसरी लेख्ने?',
@@ -27,7 +34,14 @@ export const homeHelp = {
       ['३. नेपाली पाठ कपी गर्नुहोस्', 'कपी बटन थिचेर आफ्नो एपमा पेस्ट गर्नुहोस्। पृष्ठ बन्द गर्नुअघि कपी गर्नुहोस्। प्याडले मस्यौदा सुरक्षित राख्दैन।']
     ],
     note: 'Nepali + EN ले चिनेका अंग्रेजी शब्द उस्तै राख्छ। All Nepali ले अंग्रेजी शब्दलाई पनि नेपाली अक्षरमा लेख्छ। यसले लिपि बदल्छ, अंग्रेजी वाक्यको अर्थ अनुवाद गर्दैन।',
-    guide: 'रोमनबाट नेपाली लेख्ने तरिका पढ्नुहोस्', faq: 'टाइपिङका थप प्रश्नहरू', mac: 'Mac मा अफलाइन नेपाली लेख्ने तरिका'
+    keyboardHeading: 'नेपाली किबोर्ड कसरी रोज्ने?',
+    keyboards: [
+      ['रोमन नेपाली', 'चिनेका अंग्रेजी अक्षर प्रयोग गरेर नेपाली शब्द उच्चारणअनुसार लेख्नुहोस्। जस्तै, namaste लेख्दा नमस्ते आउँछ। सुझावबाट चाहिएको हिज्जे रोज्न सकिन्छ। माथिको टाइपिङ प्याडमा यो तरिका प्रयोग गरेर हेर्नुहोस्।'],
+      ['परम्परागत नेपाली किबोर्ड (Traditional)', 'निश्चित नेपाली किबोर्ड लेआउटमा देवनागरी अक्षर सिधै टाइप गर्नुहोस्। यो लेआउट पहिल्यै सिकेकाहरूका लागि उपयोगी हुन्छ। iPhone को NepType मा यो मोड उपलब्ध छ।'],
+      ['उपकरणमै भएको किबोर्ड', 'धेरै फोन र कम्प्युटरको किबोर्ड सेटिङमा नेपाली वा देवनागरी लेख्ने विकल्प हुन्छ। उपलब्ध लेआउट उपकरणअनुसार फरक हुन सक्छन्। आफ्नो लेख्ने बानीअनुसारको लेआउट रोज्नुहोस्।']
+    ],
+    mobileLinks: [['iPhone मा नेपाली किबोर्ड सेटअप गर्नुहोस्', 'iphone'], ['Android मा नेपाली किबोर्ड सेटअप गर्नुहोस्', 'android']],
+    guide: 'नेपाली युनिकोड टाइपिङ गाइड पढ्नुहोस्', faq: 'टाइपिङका थप प्रश्नहरू', mac: 'Mac मा अफलाइन नेपाली लेख्ने तरिका'
   }
 };
 
