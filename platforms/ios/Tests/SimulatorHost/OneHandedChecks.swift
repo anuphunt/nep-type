@@ -147,7 +147,8 @@ import UIKit
             UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
             keyboard.viewWillAppear(false)
             mode("English"); size(393)
-            clear(); glide("world"); waitUntil { text.text == "world " }
+            clear(); wait(0.3) // UIKit reports the cleared text late, which would drop the swipe
+            glide("world"); waitUntil { text.text == "world " }
             check(name + "swipe", text.text == "world ")
 
             clear(); let row = middle(edge).y, side = past > 0 ? rect(grid).maxX : rect(grid).minX
