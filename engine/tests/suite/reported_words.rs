@@ -1368,3 +1368,41 @@ fn chat_x_between_vowels_is_chha() {
     assert_eq!(mixed_first("lenexa"), "lenexa");
     assert_eq!(mixed("taxi aayo"), "taxi आयो");
 }
+
+#[test]
+fn jatha_keeps_the_typed_a() {
+    // जथा, the stem of जथाभावी. जेठ had gone first from a typed a read as ए.
+    first(&[
+        ("jatha", "जथा"),
+        ("Jatha", "जथा"),
+        ("jathako", "जथाको"),
+        ("jathama", "जथामा"),
+        ("jathale", "जथाले"),
+        ("jathalai", "जथालाई"),
+        ("jathaharu", "जथाहरू"),
+        ("jathabhabi", "जथाभावी"),
+        ("jathabhawi", "जथाभावी"),
+        ("jathatatha", "जथातथा"),
+    ]);
+    let all = core::candidates("jatha");
+    assert!(all.iter().any(|c| c == "जेठ"), "jatha keeps जेठ: {all:?}");
+    assert!(all.iter().any(|c| c == "जेठा"), "jatha keeps जेठा: {all:?}");
+    let mixed = |roman: &str| core::Session { roman: roman.into(), mode: 0, ..Default::default() }.candidates();
+    assert_eq!(mixed("Jatha")[0], "जथा");
+    assert_eq!(core::render("Jatha", 0, &Default::default()).text, "जथा");
+    // Spellings that type e still give the जेठ family, and jattha stays जत्था.
+    first(&[
+        ("jetha", "जेठ"),
+        ("jeth", "जेठ"),
+        ("jetho", "जेठो"),
+        ("jethi", "जेठी"),
+        ("jattha", "जत्था"),
+        ("gardatha", "गर्दथे"),
+        ("gatha", "गाथा"),
+        ("latha", "लथा"),
+        ("hatha", "हथा"),
+    ]);
+    // katha is an English word in the letter-only list; Nepali + EN still writes कथा.
+    assert!(core::candidates("katha").iter().any(|c| c == "कथा"));
+    assert_eq!(mixed("katha")[0], "कथा");
+}
