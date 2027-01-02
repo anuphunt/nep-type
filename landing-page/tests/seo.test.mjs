@@ -123,6 +123,8 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.match(stylesheets[0], /^\/styles\.[0-9a-f]{12}\.css$/, `${pathname}: hashed stylesheet`);
     assert.match(html, /<link rel="modulepreload" href="\/theme-toggle\.[0-9a-f]{12}\.js">/, `${pathname}: hashed toggle module preload`);
     assert.match(html, /<script type="module" src="\/theme\.[0-9a-f]{12}\.js"><\/script>/, `${pathname}: hashed toggle element module`);
+    assert.match(html, /<script type="module" src="\/analytics\.[0-9a-f]{12}\.js"><\/script>/, `${pathname}: hashed analytics module`);
+    assert.ok(!html.includes('src="/analytics.js"'), `${pathname}: plain analytics entry`);
     assert.equal(matches(html, /<nepali-theme-toggle\b/g).length, 1, `${pathname}: one header toggle`);
     const [group, light, system, dark] = ne ? ['थिम', 'लाइट', 'सिस्टम', 'डार्क'] : ['Appearance', 'Light', 'System', 'Dark'];
     assert.ok(html.includes(`<nepali-theme-toggle variant="segmented" transition="fade" night="dim" storage-key="theme" attribute="data-theme" default-preference="system" label="${group}" label-light="${light}" label-system="${system}" label-dark="${dark}"`), `${pathname}: toggle options`);
@@ -206,23 +208,44 @@ test('production pages expose unique crawlable content, correct locales and vali
   const cascade = ['nepali-theme-toggle:not(:defined)', '/* Google Fonts variable subsets;', ':root{--bg:#1e1e1e', '/* Selected Graphite direction.', '@media(prefers-color-scheme:light){html.final-site:not([data-theme])'];
   for (const marker of cascade) assert.ok(combinedCss.includes(marker), marker);
   for (let index = 1; index < cascade.length; index++) assert.ok(combinedCss.indexOf(cascade[index - 1]) < combinedCss.indexOf(cascade[index]), `${cascade[index - 1]} before ${cascade[index]}`);
-  const cssFonts = matches(combinedCss, /url\((\/assets\/fonts\/[^)]+)\)/g).map(match => match[1]);
+  const cssFonts = matches(combinedCss, /url\(\s*['"]?(\/assets\/fonts\/[^)'"\s]+)['"]?\s*\)/g).map(match => match[1]);
   assert.equal(cssFonts.length, 5);
   for (const ref of cssFonts) {
     assert.match(ref, /^\/assets\/fonts\/[a-z0-9-]+\.[0-9a-f]{12}\.woff2$/);
     await assert.doesNotReject(access(new URL(ref.slice(1), dist)), `CSS font ${ref}`);
   }
+  const relativeSpecifier = /(['"`])(\.{1,2}\/[^'"`]*)(\1)/g;
   for (const file of builtFiles.filter(file => /\.m?js$/.test(file))) {
     const source = await read(file);
-    for (const match of source.matchAll(/(['"`]\.\/)([A-Za-z0-9_.-]+\.(?:mjs|js))(['"`])/g)) {
-      assert.match(match[2], /^[a-z0-9-]+\.[0-9a-f]{12}\.(?:js|mjs)$/, `${file} -> ${match[2]}`);
-      await assert.doesNotReject(access(new URL(match[2], dist)), `${file}: missing module ${match[2]}`);
+    for (const other of builtFiles.filter(name => /\.m?js$/.test(name) && name !== file && source.includes(name))) {
+      assert.match(source, new RegExp(`['"\`](?:\\.{1,2}/|/)${other.replaceAll('.', '\\.')}['"\`]`), `${file}: ${other} must use an explicit relative or root path`);
+    }
+    for (const match of source.matchAll(relativeSpecifier)) {
+      const [, , specifier] = match;
+      const [, rawPath] = specifier.match(/^([^?#]+)([?#].*)?$/);
+      const target = new URL(rawPath, 'https://site.invalid/' + file).pathname.slice(1);
+      assert.match(target, /^[a-z0-9-]+\.[0-9a-f]{12}\.(?:js|mjs)$/, `${file} -> ${specifier}`);
+      await assert.doesNotReject(access(new URL(target, dist)), `${file}: missing module ${specifier}`);
     }
   }
   assert.ok((await readHashed(/^theme-toggle\.[0-9a-f]{12}\.js$/)).includes('nepali-theme-toggle'));
+  // Split analytics keeps its hashed entry, shared chunk and lazy PostHog chunk linked to each other.
+  const analyticsSource = await readHashed(/^analytics\.[0-9a-f]{12}\.js$/);
+  const lazyAnalytics = await readHashed(/^module\.[0-9a-f]{12}\.js$/);
+  const sharedChunkUrl = analyticsSource.match(/from["'](\/chunk\.[0-9a-f]{12}\.js)["']/)?.[1];
+  assert.ok(sharedChunkUrl, 'analytics entry imports the hashed shared chunk');
+  assert.match(analyticsSource, /import\("\/module\.[0-9a-f]{12}\.js"\)/, 'analytics entry lazy-loads the hashed PostHog chunk');
+  assert.ok(lazyAnalytics.includes(sharedChunkUrl), 'lazy PostHog chunk imports the hashed shared chunk');
+  assert.ok(lazyAnalytics.includes('PostHog'), 'lazy analytics chunk contains PostHog');
   const netlify = await readFile(new URL('../../netlify.toml', import.meta.url), 'utf8');
+  // Netlify placeholders and splats match dots in filenames, and a trailing slash is optional.
+  const netlifyPattern = pattern => {
+    const source = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+').replaceAll('*', '.*');
+    const withSlash = pattern !== '/' && source.endsWith('/') ? source.slice(0, -1) + '/?' : source;
+    return new RegExp(`^${withSlash}$`);
+  };
   const rules = [...netlify.matchAll(/\[\[headers\]\]\s+for = "([^"]+)"\s+\[headers\.values\]([^[]*)/g)].map(([, pattern, values]) => ({
-    pattern:new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+').replaceAll('*', '.*')}$`), cache:values.match(/Cache-Control = "([^"]+)"/)?.[1]}));
+    pattern:netlifyPattern(pattern), cache:values.match(/Cache-Control = "([^"]+)"/)?.[1]}));
   const cache = address => rules.filter(rule => rule.cache && rule.pattern.test(address)).map(rule => rule.cache);
   const immutable = 'public, max-age=31536000, immutable', revalidate = 'public, max-age=0, must-revalidate';
   for (const file of builtFiles) assert.deepEqual(cache('/' + file), [immutable], file);

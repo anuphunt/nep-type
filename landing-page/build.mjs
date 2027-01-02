@@ -69,7 +69,7 @@ const finalCss = await readFile(path.join(root, 'final.css'), 'utf8');
 const lightTokens = finalCss.match(/html\.final-site\[data-theme="light"\](\{[^}]*\})/)[1];
 const stylesCss = (await readFile(path.join(root, 'styles.css'), 'utf8')).replace(/^@import url\([^\n]+\);\n/, '');
 const fontsCss = (await readFile(path.join(root, 'fonts.css'), 'utf8'))
-  .replace(/url\(\/assets\/fonts\/([^)]+\.woff2)\)/g, (match, name) => `url(${fontUrl(name)})`);
+  .replace(/url\(\s*(['"]?)(\/assets\/fonts\/([^)'"\s]+\.woff2))\1\s*\)/g, (match, quote, url, name) => `url(${quote}${fontUrl(name)}${quote})`);
 const themeCss = await readFile(path.join(themePackage, 'dist', 'styles.css'), 'utf8');
 // Without JavaScript nothing sets data-theme, so repeat the light tokens for a light system.
 const combinedCss = themeCss + '\n' + fontsCss + '\n' + stylesCss + '\n' +
@@ -89,14 +89,23 @@ const jsSources = new Map([
   ['report-form.mjs', await readFile(path.join(root, 'report-form.mjs'), 'utf8')]
 ]);
 const jsFiles = new Map();
+function resolveModule(from, specifier) {
+  const [, rawPath, suffix = ''] = specifier.match(/^([^?#]+)([?#].*)?$/);
+  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(from), rawPath));
+  const dependency = [resolved, `${resolved}.mjs`, `${resolved}.js`].find(candidate => jsSources.has(candidate));
+  if (!dependency) throw Error(`Cannot hash relative module ${specifier} imported by ${from}`);
+  return {dependency, suffix};
+}
 function hashModule(name, stack = []) {
   if (jsFiles.has(name)) return jsFiles.get(name);
   if (stack.includes(name)) throw Error(`Circular module import: ${[...stack, name].join(' -> ')}`);
   const source = jsSources.get(name);
   if (source === undefined) throw Error(`Unknown module ${name}`);
-  const outputSource = source.replace(/(['"`]\.\/)([A-Za-z0-9_.-]+\.(?:mjs|js))(['"`])/g, (match, before, dependency, after) => {
-    if (!jsSources.has(dependency)) return match;
-    return before + hashModule(dependency, [...stack, name]).file + after;
+  const outputSource = source.replace(/(['"`])(\.{1,2}\/[^'"`]*)(\1)/g, (match, quote, specifier) => {
+    const {dependency, suffix} = resolveModule(name, specifier);
+    const hashed = hashModule(dependency, [...stack, name]);
+    const relative = path.posix.relative(path.posix.dirname(name), hashed.file);
+    return quote + (relative.startsWith('.') ? relative : './' + relative) + suffix + quote;
   });
   const file = hashedName(name, outputSource);
   const entry = {file, source: outputSource, url:`/${file}`};
