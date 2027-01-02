@@ -447,6 +447,9 @@ final class FlagSwitchControl: UIControl {
         backgroundColor = .clear
         isOpaque = false
         clipsToBounds = false
+        // Drawn at a fixed size: any narrower and its ends are cut off.
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        setContentHuggingPriority(.required, for: .horizontal)
         isAccessibilityElement = true
         accessibilityTraits = [.button, .toggleButton]
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
