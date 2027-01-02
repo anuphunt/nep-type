@@ -18,6 +18,11 @@ $keyboardRoot = Join-Path $env:ProgramFiles 'NepType Keyboard'
 $registry = 'HKLM:/Software/Classes/CLSID/{B6A68F96-5819-4B7F-8569-A11590D12001}/InprocServer32'
 $reports = 'HKLM:/SOFTWARE/Microsoft/Windows/Windows Error Reporting/ExcludedApplications'
 $voiceFiles = @('NepTypeVoice.exe', 'neptype_voice.dll', 'libcactus.dll', 'voice-model.bin')
+# As if this account had just looked for word fixes: CI never asks neptype.com for them.
+$wordTimes = 'HKCU:/Software/NepType/Words'
+$wordsChecked = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+New-Item $wordTimes -Force | Out-Null
+New-ItemProperty $wordTimes -Name LastSuccess -Value $wordsChecked -PropertyType QWord -Force | Out-Null
 $checks = [System.Collections.Generic.List[string]]::new()
 $sizes = [ordered]@{}
 function Check($value, [string]$name) { if (!$value) { throw "FAILED: $name" }; $checks.Add($name); Write-Host "PASS: $name" }
@@ -103,7 +108,7 @@ try {
         $needs = & $dumpbin /DEPENDENTS $path | Out-String
         if ($LASTEXITCODE) { throw 'dumpbin failed' }
         $needs | Set-Content "$output/$name.dependencies.txt"
-        # The pad looks for updates, so it alone may use the network.
+        # The pad looks for updates and word fixes, so it alone may use the network.
         if ($name -ne 'NepType.exe') { Check ($needs -notmatch '(?i)(winhttp|wininet|ws2_32|wsock32|urlmon|webio|websocket|dnsapi|iphlpapi|winsparkle)\.dll') "$name links no network library" }
         Check ($needs -notmatch '(?i)(VCRUNTIME|MSVCP|CONCRT)\d+.*\.dll') "$name needs no separate Visual C++ runtime"
         if ($name -ne 'libcactus.dll') { Check ($needs -notmatch '(?im)^\s+libcactus\.dll') "$name does not link the speech engine" }
@@ -161,6 +166,8 @@ try {
     Check (!(Test-Path (Join-Path $installed 'licenses/voice'))) 'Nor are their notices'
     Run (Join-Path $tests 'NepTypePracticeTests.exe') @('without-voice', (Join-Path $installed 'NepType.exe'), $output) 'Its pad shows nothing about voice typing'
     Check ((Get-Content (Join-Path $installed 'README.txt') -Raw) -notmatch '(?i)voice') 'Nor does the text shown by setup'
+    $times = Get-ItemProperty $wordTimes
+    Check ($times.LastSuccess -eq $wordsChecked -and $null -eq $times.PSObject.Properties['LastFailure']) 'The shipped pads made no word check, as none was due'
 
     # The ordinary version over one without voice typing, as for people who update.
     Install $package 'voice-over-without-voice'

@@ -29,6 +29,12 @@ $legacyCreated = $false
 $aclFixture = Join-Path $env:ProgramFiles ('NepType-CI-ACL-' + [Guid]::NewGuid().ToString('N'))
 $stateDirectory = Join-Path $output 'isolated-user-state'
 New-Item -ItemType Directory $stateDirectory -Force | Out-Null
+# As if this account had just looked for word fixes, before the installer or this check first
+# starts the shipped pad: CI never asks neptype.com for them.
+$wordTimes = 'HKCU:/Software/NepType/Words'
+$wordsChecked = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+New-Item $wordTimes -Force | Out-Null
+New-ItemProperty $wordTimes -Name LastSuccess -Value $wordsChecked -PropertyType QWord -Force | Out-Null
 $checks = [System.Collections.Generic.List[string]]::new()
 $observations = [System.Collections.Generic.List[object]]::new()
 function Record-PadState([string]$label) {
@@ -309,7 +315,8 @@ try {
         $dependencies | Set-Content (Join-Path $output ($binary.Replace('/', '-') + '.dependencies.txt'))
         Check ($dependencies -notmatch '(?i)(VCRUNTIME|MSVCP|CONCRT)\d+.*\.dll') "$binary needs no separate Visual C++ runtime"
         # Privacy rule: the keyboard, the engine and the pad's static imports never
-        # include a network or updater library. Only the pad loads WinSparkle, at run time.
+        # include a network or updater library. Only the pad loads WinSparkle, and
+        # WinHTTP for its word checks, at run time.
         if ($binary -ne 'WinSparkle.dll') {
             Check ($dependencies -notmatch '(?i)(winsparkle|winhttp|wininet|ws2_32|urlmon|webio)\.dll') "$binary links no network library"
         }
@@ -422,6 +429,8 @@ try {
     $app = Launch-Pad
     Wait-For { [PadUI]::Text([PadUI]::GetDlgItem($app.MainWindowHandle,110)) -eq 'Local · Shared offline engine' } 'Reinstalled pad loads engine'
     [void]$app.CloseMainWindow(); Check ($app.WaitForExit(30000)) 'Reinstalled pad exits'; $app = $null
+    $times = Get-ItemProperty $wordTimes
+    Check ($times.LastSuccess -eq $wordsChecked -and $null -eq $times.PSObject.Properties['LastFailure']) 'The shipped pad made no word check, as none was due'
     Uninstall-Package 'uninstall-with-loaded-old-keyboard'
     Check (!(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32)) 'Uninstall removes COM registration before deleting keyboard files'
     Check ($null -eq (Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -ErrorAction SilentlyContinue).NepType) 'Uninstall removes Start with Windows'

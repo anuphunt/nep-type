@@ -13,6 +13,13 @@ int main() {
     assert(link({}, 2, "dev") == "https://neptype.com/report/#platform=windows&mode=all&version=dev");
     assert(link({"a&b=c#d", "", "", {}}, 0, "").find("typed=a%26b%3Dc%23d") != std::string::npos);
 
+    // The words the pad uses go with a word, built-in ones (0) too, and never without one.
+    const Word na{"na", "न", "", {}};
+    assert(link(na, 0, "dev", 42) == "https://neptype.com/report/#platform=windows&mode=mixed&version=dev&words=42&typed=na&gave=%E0%A4%A8");
+    assert(link(na, 0, "dev", 0).find("&words=0&") != std::string::npos);
+    assert(link({}, 2, "dev", 42) == link({}, 2, "dev"));
+    assert(link(na, 0, "dev", std::nullopt).find("words") == std::string::npos); // the engine is not loaded
+
     std::string lengthy; // Windows would not open a link this long, so the sentence is left out.
     for (int i = 0; i < 250; ++i) lengthy += "न";
     assert(link({"na", "न", lengthy, {}}, 0, "dev") == link({"na", "न", "", {}}, 0, "dev"));

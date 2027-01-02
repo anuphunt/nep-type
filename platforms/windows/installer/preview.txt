@@ -12,13 +12,13 @@ Using NepType in Microsoft Word
 - The keyboard loads inside the app you type in. This installer has a 64-bit keyboard for 64-bit apps and a 32-bit keyboard for 32-bit apps, so it works with both 64-bit and 32-bit Word. File > Account > About Word shows which one you have.
 - Desktop Word has not been verified by hand. If it does not convert, type in Notepad with the same keyboard selected. When reporting the issue, include your Word bit version, whether Notepad worked and whether Word showed a composition underline. Use an invented example, not private text.
 
-An older per-user NepType pad must be removed from that user's Windows Apps settings before this machine-wide installation. Drafts, spelling preferences and pad mode stay in the user's LocalAppData/NepType folder; this installer and uninstaller do not remove them.
+An older per-user NepType pad must be removed from that user's Windows Apps settings before this machine-wide installation. Drafts, spelling preferences, pad mode and downloaded word fixes stay in the user's LocalAppData/NepType folder; this installer and uninstaller do not remove them.
 
 Keyboard upgrades use new protected DLL folders. Apps already using an older keyboard DLL are not forcibly closed. Removal unregisters the keyboard first; locked keyboard files are removed at restart. Reinstallation uses a fresh folder so pending cleanup cannot delete the new keyboard. Keep another Windows keyboard available while switching or removing it.
 
 The pad still supports Roman input, suggestions, local draft and spelling memory, Unicode copy and saved output. Its Ctrl+1–9 shortcuts choose visible pad suggestions; the row shows as many as fit the window.
 
-The first time you open the pad, it turns on Start with Windows for your account: at sign-in NepType waits in the notification area, without a window, so it can check for updates to the pad and keyboard once a day. Turn it off from the pad's More menu, the notification-area icon or Task Manager > Startup apps.
+The first time you open the pad, it turns on Start with Windows for your account: at sign-in NepType waits in the notification area, without a window, so it can check neptype.com about once a day for updates to the pad and keyboard, and for word fixes. The word check runs whenever NepType is running, and "Check for updates automatically" does not turn it off. What you type is never sent. Turn Start with Windows off from the pad's More menu, the notification-area icon or Task Manager > Startup apps.
 
 This preview is unsigned. No verified publisher or SmartScreen reputation is claimed. Automated Windows Server checks do not replace consumer Windows 10/11, Office/browser, accessibility, high-DPI or ARM64 testing.
 

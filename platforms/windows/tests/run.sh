@@ -40,6 +40,8 @@ clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/pad_cand
 "${TMPDIR:-/tmp}/neptype-windows-pad-candidate-view-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/report_link_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-report-link-test"
 "${TMPDIR:-/tmp}/neptype-windows-report-link-test"
+clang++ -std=c++17 -Wall -Wextra -Werror -pthread -I"$root/include" "$root/tests/word_updates_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-word-updates-test" ${NEPTYPE_TEST_DL_FLAGS:-}
+"${TMPDIR:-/tmp}/neptype-windows-word-updates-test"
 for test in voice_state voice_desk; do
   clang++ -std=c++17 -Wall -Wextra -Werror -pthread -I"$root/include" "$root/tests/${test}_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-$test-test"
   "${TMPDIR:-/tmp}/neptype-windows-$test-test"

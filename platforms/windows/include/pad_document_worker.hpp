@@ -39,6 +39,7 @@ private:
     std::optional<Request> pending_;
     bool stopping_ = false;
     std::array<std::optional<bool>, 3> defaults_{};
+    std::optional<int64_t> words_;
     std::thread thread_;
 public:
     using Deliver = std::function<void(uint64_t, Document, bool)>;
@@ -51,7 +52,12 @@ public:
             std::optional<bool> previousDigits;
             bool previousSpace = false;
             std::unique_ptr<NepaliDigitsDefaults> defaults;
-            try { engine = std::make_unique<Engine>(library, dictionaries, words); } catch (...) {}
+            try {
+                engine = std::make_unique<Engine>(library, dictionaries, words);
+                const auto revision = engine->words_revision();
+                std::lock_guard<std::mutex> lock(mutex_);
+                words_ = revision;
+            } catch (...) {}
             if (engine && learning.read && learning.write) {
                 try {
                     learned = std::make_unique<LearnedStore<Engine>>(*engine, learning.read, learning.write);
@@ -77,7 +83,14 @@ public:
                 {
                     std::unique_lock<std::mutex> lock(mutex_);
                     ready_.wait(lock, [this] { return stopping_ || pending_.has_value() || !voice_.empty(); });
-                    if (stopping_) return;
+                    if (stopping_) {
+                        // A word chosen just before the pad lets this worker go is still learned.
+                        picks.swap(picks_); forget = forget_;
+                        lock.unlock();
+                        if (learned && forget) learned->reset();
+                        if (learned) for (const auto& pick : picks) learned->pick(pick.roman, pick.value, pick.mode);
+                        return;
+                    }
                     voice.swap(voice_);
                     document = pending_.has_value();
                     if (document) {
@@ -173,6 +186,11 @@ public:
         if (mode < 0 || mode > 2) return std::nullopt;
         std::lock_guard<std::mutex> lock(mutex_);
         return defaults_[static_cast<std::size_t>(mode)];
+    }
+    // The revision of the words this worker's engine uses; nothing until it has loaded.
+    std::optional<int64_t> words_revision() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return words_;
     }
 };
 }
