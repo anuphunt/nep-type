@@ -14,20 +14,26 @@ final class MyWordsPage: UINavigationController {
 
 /// Also the look of the Shortcuts page.
 @MainActor enum MyWordsStyle {
-    static let delete = UIColor(red: 1, green: 122/255, blue: 112/255, alpha: 1)
+    /// The red used for destructive actions, readable on both appearances.
+    static var delete: UIColor {
+        UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 1, green: 122/255, blue: 112/255, alpha: 1)
+                : AppTheme.palette(traits).crimson
+        }
+    }
 
     static func apply(to page: UINavigationController) {
-        page.overrideUserInterfaceStyle = .dark
         page.modalPresentationStyle = .pageSheet
         let bar = UINavigationBarAppearance()
         bar.configureWithOpaqueBackground()
-        bar.backgroundColor = Graphite.background
+        bar.backgroundColor = AppTheme.background
         bar.shadowColor = .clear
-        bar.titleTextAttributes = [.foregroundColor: Graphite.ink]
+        bar.titleTextAttributes = [.foregroundColor: AppTheme.ink]
         page.navigationBar.standardAppearance = bar
         page.navigationBar.scrollEdgeAppearance = bar
         page.navigationBar.compactAppearance = bar
-        page.navigationBar.tintColor = Graphite.ink
+        page.navigationBar.tintColor = AppTheme.ink
     }
     static func font(_ size: CGFloat, _ style: UIFont.TextStyle = .body, _ weight: UIFont.Weight = .regular) -> UIFont {
         UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: weight))
@@ -35,10 +41,9 @@ final class MyWordsPage: UINavigationController {
     static func card(_ views: [UIView]) -> UIStackView {
         let card = UIStackView(arrangedSubviews: views)
         card.axis = .vertical
-        card.backgroundColor = Graphite.surface
+        card.backgroundColor = AppTheme.surface
         card.layer.cornerRadius = 9
-        card.layer.borderWidth = 1
-        card.layer.borderColor = Graphite.line.cgColor
+        card.themedBorder(AppTheme.line, width: 1)
         card.clipsToBounds = true
         return card
     }
@@ -62,8 +67,8 @@ final class MyWordsList: UITableViewController {
         super.viewDidLoad()
         title = "My words"
         view.accessibilityIdentifier = "my-words"
-        tableView.backgroundColor = Graphite.background
-        tableView.separatorColor = Graphite.line
+        tableView.backgroundColor = AppTheme.background
+        tableView.separatorColor = AppTheme.line
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "word")
         let back = UIBarButtonItem(image: UIImage(systemName: "chevron.left"), primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         back.accessibilityLabel = "Back"
@@ -84,7 +89,7 @@ final class MyWordsList: UITableViewController {
             update.text = MyWords.message(.newer)
             update.font = MyWordsStyle.font(17)
             update.adjustsFontForContentSizeCategory = true
-            update.textColor = Graphite.ink
+            update.textColor = AppTheme.ink
             update.textAlignment = .center
             update.numberOfLines = 0
             update.accessibilityIdentifier = "my-words-message"
@@ -121,16 +126,16 @@ final class MyWordsList: UITableViewController {
         var text = UIListContentConfiguration.valueCell()
         text.text = entry.roman
         text.textProperties.font = MyWordsStyle.font(15, .subheadline)
-        text.textProperties.color = Graphite.muted
+        text.textProperties.color = AppTheme.muted
         text.secondaryText = entry.word
         text.secondaryTextProperties.font = MyWordsStyle.font(17)
-        text.secondaryTextProperties.color = Graphite.ink
+        text.secondaryTextProperties.color = AppTheme.ink
         text.directionalLayoutMargins.top = 16
         text.directionalLayoutMargins.bottom = 16
         cell.contentConfiguration = text
         cell.accessibilityTraits = .button
         var background = UIBackgroundConfiguration.listGroupedCell()
-        background.backgroundColor = Graphite.surface
+        background.backgroundColor = AppTheme.surface
         cell.backgroundConfiguration = background
         return cell
     }
@@ -173,7 +178,7 @@ final class MyWordForm: UIViewController, UITextFieldDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = entry == nil ? "Add" : "Edit"
-        view.backgroundColor = Graphite.background
+        view.backgroundColor = AppTheme.background
         view.accessibilityIdentifier = "my-words-form"
         let cancel = UIBarButtonItem(title: "Cancel", primaryAction: UIAction { [weak self] _ in self?.close(changed: false) })
         cancel.accessibilityIdentifier = "my-words-cancel"
@@ -187,7 +192,7 @@ final class MyWordForm: UIViewController, UITextFieldDelegate {
         roman.returnKeyType = .next
         word.returnKeyType = .done
         let line = UIView()
-        line.backgroundColor = Graphite.line
+        line.backgroundColor = AppTheme.line
         line.heightAnchor.constraint(equalToConstant: 1).isActive = true
         let card = MyWordsStyle.card([row("Roman", roman, id: "my-words-roman"), line, row("Word", word, id: "my-words-word")])
 
@@ -206,7 +211,7 @@ final class MyWordForm: UIViewController, UITextFieldDelegate {
         ])
         message.font = MyWordsStyle.font(15, .subheadline)
         message.adjustsFontForContentSizeCategory = true
-        message.textColor = SetupStyle.warning
+        message.textColor = AppTheme.warning
         message.numberOfLines = 0
         message.isHidden = true
         message.accessibilityIdentifier = "my-words-message"
@@ -259,7 +264,7 @@ final class MyWordForm: UIViewController, UITextFieldDelegate {
         label.text = name
         label.font = MyWordsStyle.font(15, .subheadline)
         label.adjustsFontForContentSizeCategory = true
-        label.textColor = Graphite.muted
+        label.textColor = AppTheme.muted
         label.isAccessibilityElement = false
         let width = label.widthAnchor.constraint(greaterThanOrEqualToConstant: 72)
         width.isActive = true
@@ -267,13 +272,13 @@ final class MyWordForm: UIViewController, UITextFieldDelegate {
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         field.font = MyWordsStyle.font(18)
         field.adjustsFontForContentSizeCategory = true
-        field.textColor = Graphite.ink
+        field.textColor = AppTheme.ink
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
         field.smartQuotesType = .no
         field.smartDashesType = .no
-        field.keyboardAppearance = .dark
+        field.keyboardAppearance = .default
         field.delegate = self
         field.accessibilityLabel = name
         field.accessibilityIdentifier = id
@@ -323,10 +328,10 @@ final class MyWordForm: UIViewController, UITextFieldDelegate {
             var title = AttributedString(value)
             title.font = MyWordsStyle.font(17)
             style.attributedTitle = title
-            style.baseForegroundColor = Graphite.ink
-            style.background.backgroundColor = Graphite.surface
+            style.baseForegroundColor = AppTheme.ink
+            style.background.backgroundColor = AppTheme.surface
             style.background.cornerRadius = 9
-            style.background.strokeColor = Graphite.line
+            style.background.strokeColor = AppTheme.line
             style.background.strokeWidth = 1
             style.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
             let button = UIButton(configuration: style, primaryAction: UIAction { [weak self] _ in

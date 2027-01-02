@@ -6,7 +6,7 @@ import UIKit
     let delegate = SceneDelegate(), fakes = Fakes(), scene: UIWindowScene
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("draft-\(UUID().uuidString)")
     var draftFile: URL { folder.appendingPathComponent("draft-v1.json") }
-    var pads = 0, analytics = 0, asked = 0, events: [String] = [], reports: [(id: String, report: [String: String])] = []
+    var pads = 0, analytics = 0, asked = 0, order: [String] = [], events: [String] = [], reports: [(id: String, report: [String: String])] = []
     var pad: WelcomeViewController? { delegate.window?.rootViewController as? WelcomeViewController }
 
     init(_ run: Run, firstTime: Bool = false) {
@@ -14,7 +14,8 @@ import UIKit
         let defaults = fakes.defaults
         if !firstTime { defaults.set(true, forKey: "neptype.keyboardSetupPresented.v2") }
         AppAnalytics.shared = AppAnalytics(defaults: defaults, send: { [weak self] event, _, _ in self?.events.append(event) })
-        delegate.startAnalytics = { [weak self] in self?.analytics += 1 }
+        delegate.readAppearance = { [weak self] in self?.order.append("appearance") }
+        delegate.startAnalytics = { [weak self] in self?.analytics += 1; self?.order.append("analytics") }
         delegate.words = fakes.updates()
         delegate.makePad = { [unowned self] in
             pads += 1
@@ -50,6 +51,7 @@ extension Run {
         await wait(0.6) // longer than the pad waits before it saves a draft
         check("no pad is made", start.pads == 0 && start.delegate.window == nil)
         check("analytics is not started and nothing is sent", start.analytics == 0 && start.events.isEmpty)
+        check("the appearance is not picked", start.order.isEmpty)
         check("Apple is not asked for the app's version", start.asked == 0)
         start.lock(false)
         check("the draft is as it was", (try? Data(contentsOf: start.draftFile)) == draft)
@@ -58,6 +60,7 @@ extension Run {
         have(signed(1)) // what the background check saved
         start.toFront()
         check("the pad is made once it comes to the front", start.pads == 1 && start.analytics == 1 && start.asked >= 1)
+        check("the appearance is picked before analytics starts", start.order == ["appearance", "analytics"])
         check("it uses the words saved meanwhile", settled == 1)
         await until { output(start.pad).contains("नेप्टाइप") }
         check("the pad has the draft", input(start.pad)?.text == "haina qwxqz" && output(start.pad) == "होइन नेप्टाइप")
