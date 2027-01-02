@@ -36,7 +36,7 @@ import UIKit
         var success: String?
         if case .success(let text) = state { success = text }
 
-        let title = SetupStyle.label(texts[success == nil ? "title" : "success_title"], .title1, Graphite.ink, weight: .bold)
+        let title = SetupStyle.label(texts[success == nil ? "title" : "success_title"], .title1, AppTheme.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
         title.accessibilityIdentifier = "voice-practice-title"
         title.textAlignment = .center
@@ -55,7 +55,7 @@ import UIKit
         case .unavailable:
             add(card("exclamationmark.circle.fill", "unavailable_title", "unavailable_text"), 14)
         case .success(let text):
-            add(box(SetupStyle.label(text, .title3, Graphite.ink, nepali: true), "voice-practice-text"), 14)
+            add(box(SetupStyle.label(text, .title3, AppTheme.ink, nepali: true), "voice-practice-text"), 14)
             add(useCard(), 14)
         default:
             add(sentence(), 12)
@@ -69,7 +69,7 @@ import UIKit
         }
         if success == nil {
             let lock = UIImageView(image: UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote)))
-            lock.tintColor = Graphite.muted
+            lock.tintColor = AppTheme.muted
             let row = SetupStyle.stack([lock, SetupStyle.label(texts["privacy"], .footnote)], spacing: 6, axis: .horizontal)
             row.alignment = .center
             add(centred(row), 0)
@@ -99,7 +99,7 @@ import UIKit
 
     private func sentence() -> UIView {
         let small = SetupStyle.label(texts["say_this"], .footnote)
-        let words = SetupStyle.label(texts["sentence"], .title2, Graphite.ink, weight: .semibold, nepali: true)
+        let words = SetupStyle.label(texts["sentence"], .title2, AppTheme.ink, weight: .semibold, nepali: true)
         for label in [small, words] { label.textAlignment = .center }
         let stack = SetupStyle.stack([small, words], spacing: 2)
         stack.isAccessibilityElement = true
@@ -112,8 +112,8 @@ import UIKit
         let button = UIButton(type: .custom)
         var style = UIButton.Configuration.filled()
         style.cornerStyle = .capsule
-        style.baseBackgroundColor = SetupStyle.blue
-        style.baseForegroundColor = .white
+        style.baseBackgroundColor = AppTheme.brandBlue
+        style.baseForegroundColor = AppTheme.onAccent
         style.showsActivityIndicator = busy
         if !busy { style.image = UIImage(systemName: listening ? "stop.fill" : "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: listening ? 26 : 32)) }
         button.configuration = style
@@ -139,7 +139,7 @@ import UIKit
         case .start: key = "start"
         default: key = "quiet_again"
         }
-        let caption = SetupStyle.label(texts[key], .callout, Graphite.ink)
+        let caption = SetupStyle.label(texts[key], .callout, AppTheme.ink)
         caption.textAlignment = .center
         caption.accessibilityIdentifier = "voice-practice-caption"
         add(caption, 14)
@@ -156,7 +156,7 @@ import UIKit
         icon.tintColor = SetupStyle.warning
         icon.setContentHuggingPriority(.required, for: .horizontal)
         icon.setContentCompressionResistancePriority(.required, for: .horizontal)
-        var words: [UIView] = [SetupStyle.label(texts[title], .headline, Graphite.ink, weight: .semibold)]
+        var words: [UIView] = [SetupStyle.label(texts[title], .headline, AppTheme.ink, weight: .semibold)]
         if let text { words.append(SetupStyle.label(texts[text], .subheadline)) }
         let row = SetupStyle.stack([icon, SetupStyle.stack(words, spacing: 2)], spacing: 12, axis: .horizontal)
         row.alignment = .center
@@ -167,7 +167,7 @@ import UIKit
     private func useCard() -> UIView {
         let words = SetupStyle.label(accessSeen() ? VoiceTexts.practiceTrigger : VoiceTexts.accessTrigger, .subheadline)
         words.accessibilityIdentifier = "voice-practice-use"
-        let panel = VoiceStyle.panel(SetupStyle.stack([SetupStyle.label(texts["use_title"], .headline, Graphite.ink, weight: .semibold), words, VoiceStyle.keyboardTop()], spacing: 8), padding: 14)
+        let panel = VoiceStyle.panel(SetupStyle.stack([SetupStyle.label(texts["use_title"], .headline, AppTheme.ink, weight: .semibold), words, VoiceStyle.keyboardTop()], spacing: 8), padding: 14)
         panel.accessibilityIdentifier = "voice-practice-use-card"
         return panel
     }
@@ -211,7 +211,7 @@ import UIKit
 
 @MainActor enum VoiceStyle {
     static func beta() -> UIView {
-        let label = SetupStyle.label(VoiceTexts.beta, .caption1, SetupStyle.ring, weight: .semibold)
+        let label = SetupStyle.label(VoiceTexts.beta, .caption1, AppTheme.link, weight: .semibold)
         label.numberOfLines = 1
         // The line beside it wraps instead, also at the largest text sizes.
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -229,7 +229,7 @@ import UIKit
         let panel = SetupStyle.stack([inside])
         panel.isLayoutMarginsRelativeArrangement = true
         panel.layoutMargins = UIEdgeInsets(top: padding, left: padding, bottom: padding, right: padding)
-        panel.backgroundColor = Graphite.surface
+        panel.backgroundColor = AppTheme.surface
         panel.layer.cornerRadius = 14
         return panel
     }
@@ -249,13 +249,13 @@ import UIKit
             label.font = .systemFont(ofSize: size, weight: .medium)
             return label
         }
-        let mode = label("Nepali + EN", 12, Graphite.muted), gear = symbol("gearshape", Graphite.muted), microphone = symbol("mic", .white)
-        microphone.backgroundColor = SetupStyle.blue
+        let mode = label("Nepali + EN", 12, AppTheme.muted), gear = symbol("gearshape", AppTheme.muted), microphone = symbol("mic", AppTheme.onAccent)
+        microphone.backgroundColor = AppTheme.brandBlue
         microphone.layer.cornerRadius = 6
         let bar = SetupStyle.stack([mode, gear, microphone], spacing: 5, axis: .horizontal)
         let keys = "qwertyuiop".map { letter -> UIView in
-            let key = label(String(letter), 12, .white)
-            key.backgroundColor = UIColor(white: 92/255, alpha: 1)
+            let key = label(String(letter), 12, AppTheme.ink)
+            key.backgroundColor = AppTheme.lineStrong
             key.layer.cornerRadius = 5
             key.clipsToBounds = true
             return key
@@ -279,7 +279,7 @@ private final class VoiceBars: UIView {
     private let bars = (0..<7).map { _ in UIView() }
     init() {
         super.init(frame: .zero)
-        for bar in bars { bar.backgroundColor = SetupStyle.ring; bar.layer.cornerRadius = 3; addSubview(bar) }
+        for bar in bars { bar.backgroundColor = AppTheme.ring; bar.layer.cornerRadius = 3; addSubview(bar) }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var intrinsicContentSize: CGSize { CGSize(width: 90, height: 32) }
@@ -300,7 +300,7 @@ final class VoiceHalo: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         accessibilityIdentifier = "voice-practice-halo"
-        backgroundColor = SetupStyle.blue.withAlphaComponent(0.3)
+        backgroundColor = AppTheme.brandBlue.withAlphaComponent(0.3)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func didMoveToWindow() {
@@ -349,8 +349,7 @@ final class VoicePracticeViewController: UIViewController {
 /// A page like the guide's, with its title at the same height, that scrolls when it has to.
 @MainActor enum VoicePageLayout {
     static func make(in view: UIView) -> (content: UIStackView, footer: UIStackView) {
-        view.overrideUserInterfaceStyle = .dark
-        view.backgroundColor = Graphite.background
+        view.backgroundColor = AppTheme.background
         let scroll = UIScrollView(), content = UIStackView(), footer = UIStackView()
         scroll.accessibilityIdentifier = "voice-scroll"
         content.axis = .vertical

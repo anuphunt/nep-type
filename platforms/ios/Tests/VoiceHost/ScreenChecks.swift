@@ -501,7 +501,7 @@ private final class HeldTouch: UITouch {
     // MARK: The app
 
     private func present(_ controller: UIViewController) {
-        let root = UIViewController(); root.view.backgroundColor = Graphite.background
+        let root = UIViewController(); root.view.backgroundColor = AppTheme.background
         window.rootViewController = root
         root.present(controller, animated: false); pass(0.15); controller.view.layoutIfNeeded()
     }
@@ -719,7 +719,7 @@ private final class HeldTouch: UITouch {
     private func card() {
         let r = Rig(); var opened: [String] = [], changes = 0
         let host = UIViewController(), card = VoiceCard(shared: r.shared, changed: { changes += 1 }, practice: { opened.append("practice") }, start: { opened.append("start") })
-        host.view.backgroundColor = Graphite.background; window.rootViewController = host
+        host.view.backgroundColor = AppTheme.background; window.rootViewController = host
         card.frame = CGRect(x: 16, y: 80, width: min(440, window.bounds.width) - 32, height: 10); card.frame.size.height = card.systemLayoutSizeFitting(CGSize(width: card.frame.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
         host.view.addSubview(card); pass(0.1); shot("card", card)
         check("card_texts", words(card).contains("Voice typing") && words(card).contains("Beta") && words(card).contains(VoiceTexts.settingsTrigger))

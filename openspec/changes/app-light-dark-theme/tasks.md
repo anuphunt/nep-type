@@ -62,22 +62,22 @@ once the maintainer confirms the decisions listed there.
 
 ## 3. iPhone
 
-- [ ] 3.1 Add a small appearance module in `platforms/ios/NepTypeMobile/` with light
+- [x] 3.1 Add a small appearance module in `platforms/ios/NepTypeMobile/` with light
   and dark `AppTheme` tokens matching the shared palette and contrast pairs,
   `AppearancePreference` and a `UserDefaults.standard` store (key
   `neptypeAppearance`) with existing/fresh detection (pre-existing `neptype.*` keys or
   draft file) and System resolution from `UITraitCollection`, observing trait changes.
-- [ ] 3.2 Replace fixed `Graphite` / `SetupStyle` colour usage and forced
+- [x] 3.2 Replace fixed `Graphite` / `SetupStyle` colour usage and forced
   `.dark` / `overrideUserInterfaceStyle = .dark` app overrides in `AppDelegate.swift`,
   `KeyboardSetup.swift`, `WordReport.swift`, `ReviewRequest.swift`, setup/haptic/help
   sheets and update banners with resolved tokens; keep the keyboard extension target
   untouched.
-- [ ] 3.3 Implement the native reference switch in the phone typing pad header
+- [x] 3.3 Implement the native reference switch in the phone typing pad header
   (setup header stays clean; no bottom sheet), the Appearance section in settings/help and the setup card
   (Light/System/Dark segmented control + current state), and the System tap rule for
   the header switch; include the ambient day/night layer (light rays/dark stars) and
   the dawn/dusk fade transition with reduced motion disabled.
-- [ ] 3.4 Redraw `SetupDemo.swift` illustrations from palette tokens; update
+- [x] 3.4 Redraw `SetupDemo.swift` illustrations from palette tokens; update
   `Tests/ContainerHost.swift` assertions that expect forced dark (for example
   `graphite_dark_appearance`) to test Light/Dark/System, migration/persistence,
   switch and segmented-control behaviour, draft/caret/undo preservation and

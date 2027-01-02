@@ -144,12 +144,14 @@ struct DemoScript {
 final class SetupDemoView: UIView {
     private static let width: CGFloat = 362
     private static let keyboardHeight: CGFloat = 270
-    private static let board = UIColor(white: 44/255, alpha: 1)
-    private static let key = UIColor(white: 107/255, alpha: 1)
-    private static let quietKey = UIColor(white: 71/255, alpha: 1)
-    private static let chip = UIColor(white: 72/255, alpha: 1)
-    private static let muted = UIColor(white: 165/255, alpha: 1)
-    private static let tint = SetupStyle.tint
+    private var palette: ThemePalette { AppTheme.palette(traitCollection) }
+    private var board: UIColor { palette.surface2 }
+    private var keyColor: UIColor { palette.surface3 }
+    private var quietKey: UIColor { palette.accentSoft }
+    private var chip: UIColor { palette.chipBackground }
+    private var muted: UIColor { palette.muted }
+    private var tint: UIColor { palette.tint }
+    private var ink: UIColor { palette.ink }
 
     private let script: DemoScript
     /// Called with each frame as it is shown, for text outside the picture that follows it.
@@ -160,6 +162,7 @@ final class SetupDemoView: UIView {
     private let ripple = UIView()
     private var anchors: [String: CGPoint] = [:]
     private var index = 0
+    private var shownIndex = 0
     private var pending: DispatchWorkItem?
     private var top: CGFloat { script.hasField ? 64 : 0 }
     private var canvasSize: CGSize { CGSize(width: Self.width, height: top + Self.keyboardHeight) }
@@ -171,7 +174,7 @@ final class SetupDemoView: UIView {
         isAccessibilityElement = true
         accessibilityTraits = .image
         accessibilityLabel = script.summary
-        backgroundColor = UIColor(white: 20/255, alpha: 1)
+        backgroundColor = AppTheme.background
         layer.cornerRadius = 16
         layer.cornerCurve = .continuous
         clipsToBounds = true
@@ -179,8 +182,8 @@ final class SetupDemoView: UIView {
         scene.frame = canvas.bounds
         ripple.bounds = CGRect(x: 0, y: 0, width: 26, height: 26)
         ripple.layer.cornerRadius = 13
-        ripple.backgroundColor = UIColor(white: 1, alpha: 0.3)
-        finger.tintColor = .white
+        ripple.backgroundColor = UIColor { traits in AppTheme.palette(traits).ink.withAlphaComponent(0.3) }
+        finger.tintColor = AppTheme.ink
         finger.preferredSymbolConfiguration = .init(pointSize: 26)
         finger.sizeToFit()
         finger.layer.shadowOpacity = 0.7
@@ -194,6 +197,7 @@ final class SetupDemoView: UIView {
             NotificationCenter.default.addObserver(self, selector: #selector(restart), name: name, object: nil)
         }
         show(script.frames[script.still], animated: false)
+        shownIndex = script.still
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -207,11 +211,19 @@ final class SetupDemoView: UIView {
         super.didMoveToWindow()
         restart()
     }
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle {
+            for view in scene.subviews { view.removeFromSuperview() }
+            draw(script.frames[shownIndex])
+        }
+    }
 
     @objc private func restart() {
         pending?.cancel()
         guard window != nil else { return }
         if UIAccessibility.isReduceMotionEnabled {
+            shownIndex = script.still
             show(script.frames[script.still], animated: false)
         } else {
             index = 0
@@ -220,6 +232,7 @@ final class SetupDemoView: UIView {
     }
     private func play() {
         let frame = script.frames[index]
+        shownIndex = index
         show(frame, animated: true)
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.window != nil else { return }
@@ -233,6 +246,7 @@ final class SetupDemoView: UIView {
     /// Stops on the frame used when motion is reduced. For tests and pictures.
     func showStill() {
         pending?.cancel()
+        shownIndex = script.still
         show(script.frames[script.still], animated: false)
     }
 
@@ -264,17 +278,17 @@ final class SetupDemoView: UIView {
         (parent ?? scene).addSubview(view)
         return view
     }
-    private func text(_ string: String, _ size: CGFloat, _ color: UIColor = .white, weight: UIFont.Weight = .regular) -> UILabel {
+    private func text(_ string: String, _ size: CGFloat, _ color: UIColor? = nil, weight: UIFont.Weight = .regular) -> UILabel {
         let label = UILabel()
         label.text = string
         label.font = .systemFont(ofSize: size, weight: weight)
-        label.textColor = color
+        label.textColor = color ?? palette.ink
         label.sizeToFit()
         return label
     }
-    private func symbol(_ name: String, _ size: CGFloat, _ color: UIColor = .white) -> UIImageView {
+    private func symbol(_ name: String, _ size: CGFloat, _ color: UIColor? = nil) -> UIImageView {
         let image = UIImageView(image: UIImage(systemName: name))
-        image.tintColor = color
+        image.tintColor = color ?? palette.ink
         image.preferredSymbolConfiguration = .init(pointSize: size)
         image.sizeToFit()
         return image
@@ -285,14 +299,14 @@ final class SetupDemoView: UIView {
     }
     private func ring(_ view: UIView, _ width: CGFloat = 2) {
         view.layer.borderWidth = width
-        view.layer.borderColor = SetupStyle.ring.cgColor
+        view.themedBorder(AppTheme.ring, width: width)
     }
     /// A point a little right of and below the middle, where a finger would land.
     private func touch(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.minX + frame.width * 0.62, y: frame.minY + frame.height * 0.72) }
 
     private func draw(_ frame: DemoFrame) {
         if script.hasField { drawField(frame) }
-        box(CGRect(x: 0, y: top, width: Self.width, height: Self.keyboardHeight), Self.board)
+        box(CGRect(x: 0, y: top, width: Self.width, height: Self.keyboardHeight), board)
         if frame.report == nil, frame.list == nil { drawKeys(frame) }
         if let report = frame.report {
             drawReport(report, typed: frame.typing ?? "")
@@ -302,7 +316,7 @@ final class SetupDemoView: UIView {
         }
         // The globe and the microphone sit under the keys on the iPhone, for every keyboard.
         let globe = CGPoint(x: 33, y: top + 253)
-        if frame.globeHeld { box(CGRect(x: globe.x - 17, y: globe.y - 17, width: 34, height: 34), UIColor(white: 90/255, alpha: 1), radius: 17) }
+        if frame.globeHeld { box(CGRect(x: globe.x - 17, y: globe.y - 17, width: 34, height: 34), palette.lineStrong, radius: 17) }
         put(symbol("globe", 20), at: globe.x, globe.y)
         put(symbol("mic", 19), at: Self.width - 33, globe.y)
         anchors["globe"] = globe
@@ -311,17 +325,17 @@ final class SetupDemoView: UIView {
     }
 
     private func drawField(_ frame: DemoFrame) {
-        let field = box(CGRect(x: 10, y: 10, width: Self.width - 20, height: 46), UIColor(white: 42/255, alpha: 1), radius: 10)
+        let field = box(CGRect(x: 10, y: 10, width: Self.width - 20, height: 46), palette.chipBackground, radius: 10)
         let caret = UIView(frame: CGRect(x: 12, y: 12, width: 2, height: 22))
-        caret.backgroundColor = SetupStyle.blue
+        caret.backgroundColor = palette.brandBlue
         field.addSubview(caret)
         guard !frame.field.isEmpty else {
-            let hint = text("Message", 18, UIColor(white: 142/255, alpha: 1))
+            let hint = text("Message", 18, palette.muted)
             hint.frame.origin = CGPoint(x: 19, y: (46 - hint.bounds.height) / 2)
             field.addSubview(hint)
             return
         }
-        let string = NSMutableAttributedString(string: frame.field, attributes: [.font: UIFont.systemFont(ofSize: 18), .foregroundColor: UIColor.white])
+        let string = NSMutableAttributedString(string: frame.field, attributes: [.font: UIFont.systemFont(ofSize: 18), .foregroundColor: palette.ink])
         if let typing = frame.typing, let range = frame.field.range(of: typing, options: .backwards) {
             string.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: SetupStyle.ring], range: NSRange(range, in: frame.field))
         }
@@ -335,14 +349,14 @@ final class SetupDemoView: UIView {
 
     private func drawKeys(_ frame: DemoFrame) {
         func key(_ face: UIView?, _ x: CGFloat, _ row: Int, _ width: CGFloat, quiet: Bool = false, hit: Bool = false) -> UIView {
-            let view = box(CGRect(x: x, y: top + 48 + CGFloat(row) * 50, width: width, height: 42), hit ? Self.muted : quiet ? Self.quietKey : Self.key, radius: 6)
+            let view = box(CGRect(x: x, y: top + 48 + CGFloat(row) * 50, width: width, height: 42), hit ? muted : quiet ? quietKey : keyColor, radius: 6)
             if let face { put(face, at: width / 2, 21, in: view) }
             return view
         }
         for (row, (letters, start)) in [("qwertyuiop", 3.5), ("asdfghjkl", 21.5), ("zxcvbnm", 57.5)].enumerated() {
             for (column, letter) in letters.enumerated() {
                 let hit = frame.hitKey == letter
-                _ = key(text(String(letter), 20, hit ? .black : .white), CGFloat(start) + CGFloat(column) * 36, row, 31, hit: hit)
+                _ = key(text(String(letter), 20, hit ? palette.onAccent : palette.ink), CGFloat(start) + CGFloat(column) * 36, row, 31, hit: hit)
             }
         }
         _ = key(symbol("shift", 15), 5.5, 2, 44, quiet: true)
@@ -355,7 +369,7 @@ final class SetupDemoView: UIView {
             _ = key(text("123", 15), 5.5, 3, 52, quiet: true)
             _ = key(symbol("face.smiling", 16), 62.5, 3, 44, quiet: true)
             let space = key(nil, 111.5, 3, 160, hit: frame.hitKey == " ")
-            let mode = text(frame.mode.short, 10, UIColor(white: 199/255, alpha: 1))
+            let mode = text(frame.mode.short, 10, palette.muted)
             mode.frame.origin = CGPoint(x: 160 - mode.bounds.width - 6, y: 42 - mode.bounds.height - 3)
             space.addSubview(mode)
             _ = key(text("return", 15), 276.5, 3, 80, quiet: true)
@@ -365,34 +379,34 @@ final class SetupDemoView: UIView {
     /// The strip above the keys: Apple's three words, NepType's mode name, or its suggestions.
     private func drawBar(_ frame: DemoFrame) {
         let middle = top + 20
-        func divider(_ x: CGFloat) { box(CGRect(x: x, y: middle - 10, width: 1, height: 20), Self.chip) }
+        func divider(_ x: CGFloat) { box(CGRect(x: x, y: middle - 10, width: 1, height: 20), chip) }
         if frame.keyboard == .system {
             for (index, word) in ["I", "The", "I’m"].enumerated() {
-                put(text(word, 15, Self.muted), at: Self.width / 6 * CGFloat(index * 2 + 1), middle)
+                put(text(word, 15, muted), at: Self.width / 6 * CGFloat(index * 2 + 1), middle)
                 if index > 0 { divider(Self.width / 3 * CGFloat(index)) }
             }
         } else if let suggestions = frame.suggestions {
             let cell = (Self.width - 44) / CGFloat(suggestions.count)
             for (index, word) in suggestions.enumerated() {
                 let chosen = index == frame.chosen
-                put(text(word, 16, chosen ? .white : UIColor(white: 230/255, alpha: 1), weight: chosen ? .semibold : .regular), at: cell * (CGFloat(index) + 0.5), middle)
+                put(text(word, 16, chosen ? palette.brandBlue : palette.ink, weight: chosen ? .semibold : .regular), at: cell * (CGFloat(index) + 0.5), middle)
                 if index > 0 { divider(cell * CGFloat(index)) }
             }
             let more = CGRect(x: Self.width - 44, y: top + 5, width: 34, height: 30)
             if frame.pulse > 0 {
                 if frame.pulse == 2 { box(more.insetBy(dx: -7, dy: -7), SetupStyle.ring.withAlphaComponent(0.28), radius: 17) }
-                ring(box(more, Self.tint, radius: 10))
+                ring(box(more, tint, radius: 10))
             } else {
                 divider(Self.width - 44)
             }
-            put(symbol("chevron.down", 13, UIColor(white: 230/255, alpha: 1)), at: more.midX, more.midY)
+            put(symbol("chevron.down", 13, palette.ink), at: more.midX, more.midY)
             anchors["more"] = touch(more)
         } else {
-            let name = text(frame.mode.name + " ⇄", 15, frame.modePressed ? .white : Self.muted)
+            let name = text(frame.mode.name + " ⇄", 15, frame.modePressed ? palette.ink : muted)
             let pill = CGRect(x: (Self.width - name.bounds.width) / 2 - 10, y: middle - 14, width: name.bounds.width + 20, height: 28)
-            if frame.modePressed { box(pill, UIColor(white: 74/255, alpha: 1), radius: 8) }
+            if frame.modePressed { box(pill, palette.segmentedActive, radius: 8) }
             put(name, at: Self.width / 2, middle)
-            put(symbol("gearshape", 16, Self.muted), at: Self.width - 24, middle)
+            put(symbol("gearshape", 16, muted), at: Self.width - 24, middle)
             anchors["mode"] = touch(pill)
         }
     }
@@ -402,11 +416,12 @@ final class SetupDemoView: UIView {
     private func drawChips(_ words: [String], picked: String?, from y: CGFloat, inset: CGFloat) -> CGFloat {
         var x = inset, line = y
         for word in words {
-            let label = text(word, word.count > 6 ? 15 : 18)
+            let pickedWord = word == picked
+            let label = text(word, word.count > 6 ? 15 : 18, pickedWord ? palette.onAccent : palette.ink)
             let width = label.bounds.width + 28
             if x + width > Self.width - inset, x > inset { x = inset; line += 48 }
             let frame = CGRect(x: x, y: line, width: width, height: 40)
-            let chip = box(frame, word == picked ? SetupStyle.blue : Self.chip, radius: 9)
+            let chip = box(frame, pickedWord ? palette.brandBlue : chip, radius: 9)
             put(label, at: width / 2, 20, in: chip)
             anchors["word:" + word] = touch(frame)
             x += width + 8
@@ -420,13 +435,13 @@ final class SetupDemoView: UIView {
         var row = CGRect(x: 0, y: top + 196, width: Self.width, height: 44)
         if frame.reportRowBoxed {
             row = CGRect(x: 6, y: top + 197, width: Self.width - 12, height: 40)
-            ring(box(row, Self.tint, radius: 10))
+            ring(box(row, tint, radius: 10))
         } else {
-            box(CGRect(x: 0, y: row.minY, width: Self.width, height: 1), Self.chip)
+            box(CGRect(x: 0, y: row.minY, width: Self.width, height: 1), chip)
         }
         let flag = symbol("flag", 13)
         let title = text("Wrong word? Tell us", 15)
-        let nepali = text("शब्द मिलेन?", 15, Self.muted)
+        let nepali = text("शब्द मिलेन?", 15, muted)
         put(flag, at: row.minX + 12 + flag.bounds.width / 2, row.midY)
         put(title, at: row.minX + 34 + title.bounds.width / 2, row.midY)
         put(nepali, at: row.minX + 52 + title.bounds.width + nepali.bounds.width / 2, row.midY)
@@ -439,16 +454,16 @@ final class SetupDemoView: UIView {
         put(symbol("xmark", 13), at: Self.width - 22, top + 20)
         if report.thanks {
             put(text("धन्यवाद!", 22, weight: .semibold), at: Self.width / 2, top + 88)
-            put(text("Open NepType to check it and send it.", 14, Self.muted), at: Self.width / 2, top + 122)
-            put(text("Done", 16, weight: .semibold), at: button.width / 2, 22, in: box(button, SetupStyle.blue, radius: 10))
+            put(text("Open NepType to check it and send it.", 14, muted), at: Self.width / 2, top + 122)
+            put(text("Done", 16, palette.onAccent, weight: .semibold), at: button.width / 2, 22, in: box(button, palette.accent, radius: 10))
             return
         }
         let title = text("Wrong word?", 17, weight: .semibold)
         put(title, at: 12 + title.bounds.width / 2, top + 20)
         let question = NSMutableAttributedString(string: "You typed \(typed) and got \(report.gave). What should it be?",
-                                                 attributes: [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: Self.muted])
+                                                 attributes: [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: muted])
         for word in [typed, report.gave] {
-            question.addAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 15, weight: .semibold)],
+            question.addAttributes([.foregroundColor: palette.ink, .font: UIFont.systemFont(ofSize: 15, weight: .semibold)],
                                    range: (question.string as NSString).range(of: word))
         }
         let asks = UILabel(frame: CGRect(x: 12, y: top + 40, width: Self.width - 24, height: 22))
@@ -456,21 +471,22 @@ final class SetupDemoView: UIView {
         asks.adjustsFontSizeToFitWidth = true
         scene.addSubview(asks)
         drawChips(report.chips, picked: report.picked, from: top + 72, inset: 12)
-        let note = text("Nothing is sent from here. You send it in NepType.", 12, Self.muted)
+        let note = text("Nothing is sent from here. You send it in NepType.", 12, muted)
         put(note, at: 12 + note.bounds.width / 2, top + 174)
-        put(text("Save report", 16, weight: .semibold), at: button.width / 2, 22, in: box(button, SetupStyle.blue, radius: 10))
+        put(text("Save report", 16, palette.onAccent, weight: .semibold), at: button.width / 2, 22, in: box(button, palette.accent, radius: 10))
         anchors["send"] = touch(button)
     }
 
     /// The list iOS opens when the globe key is held.
     private func drawMenu(picked: Bool) {
-        let menu = box(CGRect(x: 12, y: top + 86, width: 210, height: 144), UIColor(white: 58/255, alpha: 1), radius: 14)
+        let menu = box(CGRect(x: 12, y: top + 86, width: 210, height: 144), palette.surface, radius: 14)
         menu.clipsToBounds = true
         let rows: [(String, CGFloat, CGFloat)] = [("Keyboard Settings…", 0, 30), ("English (US)", 30, 38), ("Emoji", 68, 38), ("NepType", 106, 38)]
         for (index, (title, y, height)) in rows.enumerated() {
             if index == 3, picked { box(CGRect(x: 0, y: y, width: 210, height: height), SetupStyle.blue, in: menu) }
-            if index > 0 { box(CGRect(x: 0, y: y, width: 210, height: 0.5), UIColor(white: 84/255, alpha: 1), in: menu) }
-            let label = index == 0 ? text(title, 12, Self.muted) : text(title, 16)
+            if index > 0 { box(CGRect(x: 0, y: y, width: 210, height: 0.5), palette.line, in: menu) }
+            let pickedRow = index == 3 && picked
+            let label = index == 0 ? text(title, 12, muted) : text(title, 16, pickedRow ? palette.onAccent : palette.ink)
             put(label, at: 14 + label.bounds.width / 2, y + height / 2, in: menu)
             if index == 1, !picked { put(symbol("checkmark", 12), at: 190, y + height / 2, in: menu) }
         }

@@ -29,8 +29,8 @@ final class ShortcutsList: UITableViewController {
         super.viewDidLoad()
         title = "Shortcuts"
         view.accessibilityIdentifier = "shortcuts-page"
-        tableView.backgroundColor = Graphite.background
-        tableView.separatorColor = Graphite.line
+        tableView.backgroundColor = AppTheme.background
+        tableView.separatorColor = AppTheme.line
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "shortcut")
         // Always, for the handles that change the order.
         tableView.isEditing = true
@@ -55,7 +55,7 @@ final class ShortcutsList: UITableViewController {
             update.text = Shortcuts.message(.newer)
             update.font = MyWordsStyle.font(17)
             update.adjustsFontForContentSizeCategory = true
-            update.textColor = Graphite.ink
+            update.textColor = AppTheme.ink
             update.textAlignment = .center
             update.numberOfLines = 0
             update.accessibilityIdentifier = "shortcuts-message"
@@ -82,10 +82,10 @@ final class ShortcutsList: UITableViewController {
         var text = UIListContentConfiguration.subtitleCell()
         text.text = entry.item.label
         text.textProperties.font = MyWordsStyle.font(17)
-        text.textProperties.color = Graphite.ink
+        text.textProperties.color = AppTheme.ink
         text.secondaryText = entry.now ?? Shortcuts.message(.newer)
         text.secondaryTextProperties.font = MyWordsStyle.font(14, .subheadline)
-        text.secondaryTextProperties.color = entry.now == nil ? SetupStyle.warning : Graphite.muted
+        text.secondaryTextProperties.color = entry.now == nil ? AppTheme.warning : AppTheme.muted
         text.secondaryTextProperties.numberOfLines = 2
         text.textToSecondaryTextVerticalPadding = 3
         text.directionalLayoutMargins.top = 12
@@ -93,7 +93,7 @@ final class ShortcutsList: UITableViewController {
         cell.contentConfiguration = text
         cell.accessibilityTraits = .button
         var background = UIBackgroundConfiguration.listGroupedCell()
-        background.backgroundColor = Graphite.surface
+        background.backgroundColor = AppTheme.surface
         cell.backgroundConfiguration = background
         return cell
     }
@@ -160,7 +160,7 @@ final class ShortcutForm: UIViewController, UITextFieldDelegate, UITextViewDeleg
     override func viewDidLoad() {
         super.viewDidLoad()
         title = entry == nil ? "Add" : "Edit"
-        view.backgroundColor = Graphite.background
+        view.backgroundColor = AppTheme.background
         view.accessibilityIdentifier = "shortcuts-form"
         let cancel = UIBarButtonItem(title: "Cancel", primaryAction: UIAction { [weak self] _ in self?.close() })
         cancel.accessibilityIdentifier = "shortcuts-cancel"
@@ -187,29 +187,29 @@ final class ShortcutForm: UIViewController, UITextFieldDelegate, UITextViewDeleg
         text.spellCheckingType = .no
         text.smartQuotesType = .no
         text.smartDashesType = .no
-        text.keyboardAppearance = .dark
+        text.keyboardAppearance = .default
         text.accessibilityLabel = "Text"
         text.accessibilityIdentifier = "shortcuts-text"
         text.font = MyWordsStyle.font(18)
-        text.textColor = Graphite.ink
+        text.textColor = AppTheme.ink
         label.font = MyWordsStyle.font(18)
-        label.textColor = Graphite.ink
+        label.textColor = AppTheme.ink
         label.autocorrectionType = .no
         label.spellCheckingType = .no
-        label.keyboardAppearance = .dark
+        label.keyboardAppearance = .default
         label.accessibilityLabel = "Label"
         label.accessibilityIdentifier = "shortcuts-label"
         textCard = MyWordsStyle.card([row("Text", text)])
 
         kinds.accessibilityIdentifier = "shortcuts-kind"
-        kinds.backgroundColor = Graphite.surface
+        kinds.backgroundColor = AppTheme.surface
         kinds.apportionsSegmentWidthsByContent = true
         kinds.addAction(UIAction { [weak self] _ in self?.kindChanged() }, for: .valueChanged)
         kinds.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
         message.font = MyWordsStyle.font(15, .subheadline)
         message.adjustsFontForContentSizeCategory = true
-        message.textColor = SetupStyle.warning
+        message.textColor = AppTheme.warning
         message.numberOfLines = 0
         message.isHidden = true
         message.accessibilityIdentifier = "shortcuts-message"
@@ -248,7 +248,7 @@ final class ShortcutForm: UIViewController, UITextFieldDelegate, UITextViewDeleg
         title.text = name
         title.font = MyWordsStyle.font(13, .footnote)
         title.adjustsFontForContentSizeCategory = true
-        title.textColor = Graphite.muted
+        title.textColor = AppTheme.muted
         title.isAccessibilityElement = false
         let row = UIStackView(arrangedSubviews: [title, field])
         row.axis = .vertical
@@ -283,7 +283,7 @@ final class ShortcutForm: UIViewController, UITextFieldDelegate, UITextViewDeleg
         for format in choices(kind) {
             if !formatCard.arrangedSubviews.isEmpty {
                 let line = UIView()
-                line.backgroundColor = Graphite.line
+                line.backgroundColor = AppTheme.line
                 line.heightAnchor.constraint(equalToConstant: 1).isActive = true
                 formatCard.addArrangedSubview(line)
             }
@@ -304,10 +304,10 @@ final class ShortcutForm: UIViewController, UITextFieldDelegate, UITextViewDeleg
         var title = AttributedString(format.now ?? "")
         title.font = MyWordsStyle.font(17)
         style.attributedTitle = title
-        style.baseForegroundColor = Graphite.ink
+        style.baseForegroundColor = AppTheme.ink
         // Clear where it is not chosen, so that every date starts at the same place.
-        style.image = UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline))?
-            .withTintColor(selected ? Graphite.accent : .clear, renderingMode: .alwaysOriginal)
+        style.image = UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline))
+        style.imageColorTransformer = UIConfigurationColorTransformer { _ in selected ? AppTheme.accent : .clear }
         style.imagePadding = 10
         style.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
         let button = UIButton(configuration: style, primaryAction: UIAction { [weak self] _ in
