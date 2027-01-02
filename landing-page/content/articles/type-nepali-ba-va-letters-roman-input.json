@@ -1,0 +1,1045 @@
+{
+  "slug": "type-nepali-ba-va-letters-roman-input",
+  "topicId": "nepali-ba-va",
+  "status": "published",
+  "published": "2027-01-01",
+  "primaryQuery": "how to type ब and व in Nepali words",
+  "searchIntent": "Get ब or व right inside a Nepali word typed in Roman letters, know when b and v give one word (विचार) or two different words (वर्षा, वर्ष), and repair the word when another one comes out.",
+  "originalValue": "Current-engine results (origin/main 089a41ad): eight words with व that come out right from both b and v; words with ब that v breaks (vihana, vato, viralo); two pairs where b and v give different words (barsha/varsha, bacha/vacha); ban and van kept as English in Nepali + EN, with the pick and the mode that give वन; double spellings set against a grammar blog and Schmidt's dictionary, which disagree on विचार.",
+  "overlapReview": "No article covers ब against व. The chat spellings page owns v for भ and is linked for it. The single letters page owns ब and व typed alone. The double letters page owns bacha as बच्चा; here it appears only as a pair with vacha. The श/ष/स and ट/ठ/ड/ढ/ण pages answer the same kind of question for other letters. The typing guide explains suggestions in general.",
+  "keywordEvidence": {
+    "measured": false,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured. The basis is two reports sent from the iPhone app: GitHub issue 344 (bidambana gave बिदम्बना, wanted विडम्बना) and issue 446 (Bacha gave वाचा, wanted बच्चा). Search Console has no row for ब or व; \"spelling in nepali\" (10 impressions at 8.7, read December 31, 2026) is only loosely related."
+  },
+  "research": [
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/344",
+      "checked": "2027-01-01",
+      "note": "Report: bidambana gave बिदम्बना where विडम्बना was wanted."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/446",
+      "checked": "2027-01-01",
+      "note": "Report: Bacha gave वाचा where बच्चा was wanted."
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Nepali_phonology",
+      "checked": "2027-01-01",
+      "note": "Says व is pronounced as the stop b before certain vowels and consonants and sometimes elsewhere. Supports the sentence that many words with व are said with a b sound."
+    },
+    {
+      "url": "https://en.wiktionary.org/wiki/Wiktionary:Nepali_transliteration",
+      "checked": "2027-01-01",
+      "note": "The consonant table gives two sounds, [w] and [b], for व."
+    },
+    {
+      "url": "https://nepalibhashabyakaran.blogspot.com/2013/06/blog-post_5413.html",
+      "checked": "2027-01-01",
+      "note": "Nepali grammar blog, not an official source: lists विचार, विज्ञान, विवाह, वैशाख, वर्ष and व्यवस्था with व, and बाटो, बादल and बाजा with ब."
+    },
+    {
+      "url": "https://dsal.uchicago.edu/dictionaries/schmidt/",
+      "checked": "2027-01-01",
+      "note": "Headword searches in the online edition: बिचार (p. 449) and बिदेश (p. 451) are main entries; विचार and विदेश (p. 587) are marked as variants of them. बैसाख (p. 470) is the main entry for the month, बैशाख is marked as a variant of it, and वैशाख has no entry."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2027-01-01",
+      "note": "Shared Rust/Wasm engine built from origin/main 089a41ad verifies every displayed pair and the suggestion choices."
+    }
+  ],
+  "exampleContexts": [
+    "a cat crossing the road",
+    "a different opinion",
+    "a lost science book",
+    "a nephew's wedding",
+    "exercise",
+    "a cloudy morning",
+    "yesterday's rain",
+    "a good rice harvest",
+    "a crying child",
+    "wild berries in the forest",
+    "meeting on Sunday"
+  ],
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2027-01-01",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2027-01-01 over the first draft of both languages (draft kept in the run's scratch folder). English: the line about sound not telling you the letter, repeated from the श/ष/स page, was replaced; \"some words change completely\" and the opener \"in a few words\" were cut or rewritten; the sentence on ban and van was changed to what was observed; the school-or-office advice was replaced with a check before copying; the unexplained bewastha example got its sentence. Nepali: the same lines were rewritten, the \"not बिरालो but भिरालो\" contrast was removed, and the dictionary sentence was put in everyday words. Examples, outputs, links, dates and dictionary claims were compared with the draft and are unchanged. A later AI revision before merging replaced the bacha sentence, shortened both descriptions and corrected the spellings of वैशाख and बैसाख. AI editorial pass, not human or expert review."
+  },
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "biralo bato katyo.",
+        "mode": 0
+      },
+      "expectedText": "बिरालो बाटो काट्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero bichar arkai chha.",
+        "mode": 0
+      },
+      "expectedText": "मेरो विचार अर्कै छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yo kasto bidambana!",
+        "mode": 0
+      },
+      "expectedText": "यो कस्तो विडम्बना!"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yo kasto vidambana ho.",
+        "mode": 0
+      },
+      "expectedText": "यो कस्तो विडम्बना हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bigyanko kitab harayo.",
+        "mode": 0
+      },
+      "expectedText": "विज्ञानको किताब हरायो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhanjako bibaha falgunma chha.",
+        "mode": 0
+      },
+      "expectedText": "भान्जाको विवाह फाल्गुनमा छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "byayam garnu ramro ho.",
+        "mode": 0
+      },
+      "expectedText": "व्यायाम गर्नु राम्रो हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bewastha",
+        "mode": 0
+      },
+      "expectedText": "बेवस्था"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bihana badal lagyo.",
+        "mode": 0
+      },
+      "expectedText": "बिहान बादल लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vihana",
+        "mode": 0
+      },
+      "expectedText": "विहान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bato",
+        "mode": 0
+      },
+      "expectedText": "बाटो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vato",
+        "mode": 0
+      },
+      "expectedText": "वटा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "viralo",
+        "mode": 0
+      },
+      "expectedText": "भिरालो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hijo barsha bhayo.",
+        "mode": 0
+      },
+      "expectedText": "हिजो वर्षा भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yo varsha dhan ramro bhayo.",
+        "mode": 0
+      },
+      "expectedText": "यो वर्ष धान राम्रो भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yo barsha dhan ramro bhayo.",
+        "mode": 0
+      },
+      "expectedText": "यो वर्षा धान राम्रो भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bacha royo.",
+        "mode": 0
+      },
+      "expectedText": "बच्चा रोयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vacha",
+        "mode": 0
+      },
+      "expectedText": "वाचा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "didi ban janubhayo.",
+        "mode": 0
+      },
+      "expectedText": "दिदी ban जानुभयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "banma kafal pakyo.",
+        "mode": 0
+      },
+      "expectedText": "बनमा काफल पाक्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vanma kafal pakyo.",
+        "mode": 0
+      },
+      "expectedText": "वनमा काफल पाक्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "baisakh",
+        "mode": 0
+      },
+      "expectedText": "बैशाख"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vaisakh",
+        "mode": 0
+      },
+      "expectedText": "वैशाख"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aaitabar bhetaula.",
+        "mode": 0
+      },
+      "expectedText": "आइतबार भेटौँला।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aaitawar bhetaula.",
+        "mode": 0
+      },
+      "expectedText": "आइतवार भेटौँला।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "biralo",
+        "mode": 0
+      },
+      "expectedText": "बिरालो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bichar",
+        "mode": 0
+      },
+      "expectedText": "विचार"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bidambana",
+        "mode": 0
+      },
+      "expectedText": "विडम्बना"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vidambana",
+        "mode": 0
+      },
+      "expectedText": "विडम्बना"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "widambana",
+        "mode": 0
+      },
+      "expectedText": "विडम्बना"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bigyan",
+        "mode": 0
+      },
+      "expectedText": "विज्ञान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vigyan",
+        "mode": 0
+      },
+      "expectedText": "विज्ञान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bidesh",
+        "mode": 0
+      },
+      "expectedText": "विदेश"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "videsh",
+        "mode": 0
+      },
+      "expectedText": "विदेश"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bibaha",
+        "mode": 0
+      },
+      "expectedText": "विवाह"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vivaha",
+        "mode": 0
+      },
+      "expectedText": "विवाह"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kabita",
+        "mode": 0
+      },
+      "expectedText": "कविता"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kavita",
+        "mode": 0
+      },
+      "expectedText": "कविता"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "jiban",
+        "mode": 0
+      },
+      "expectedText": "जीवन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "jivan",
+        "mode": 0
+      },
+      "expectedText": "जीवन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "anubhab",
+        "mode": 0
+      },
+      "expectedText": "अनुभव"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "anubhav",
+        "mode": 0
+      },
+      "expectedText": "अनुभव"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "byayam",
+        "mode": 0
+      },
+      "expectedText": "व्यायाम"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vyayam",
+        "mode": 0
+      },
+      "expectedText": "व्यायाम"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "byawastha",
+        "mode": 0
+      },
+      "expectedText": "व्यवस्था"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vyavastha",
+        "mode": 0
+      },
+      "expectedText": "व्यवस्था"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bihana",
+        "mode": 0
+      },
+      "expectedText": "बिहान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "barsha",
+        "mode": 0
+      },
+      "expectedText": "वर्षा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "varsha",
+        "mode": 0
+      },
+      "expectedText": "वर्ष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bacha",
+        "mode": 0
+      },
+      "expectedText": "बच्चा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ban",
+        "mode": 0
+      },
+      "expectedText": "ban"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "van",
+        "mode": 0
+      },
+      "expectedText": "van"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "banma",
+        "mode": 0
+      },
+      "expectedText": "बनमा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vanma",
+        "mode": 0
+      },
+      "expectedText": "वनमा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aaitabar",
+        "mode": 0
+      },
+      "expectedText": "आइतबार"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aaitawar",
+        "mode": 0
+      },
+      "expectedText": "आइतवार"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "wihana",
+        "mode": 0
+      },
+      "expectedText": "विहान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "wato",
+        "mode": 0
+      },
+      "expectedText": "वटा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ban",
+        "mode": 2
+      },
+      "expectedText": "वन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "van",
+        "mode": 2
+      },
+      "expectedText": "वन"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "ban"
+      },
+      "includes": [
+        "वन"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "van"
+      },
+      "includes": [
+        "वन"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "bichar"
+      },
+      "includes": [
+        "बिचार"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "baisakh"
+      },
+      "includes": [
+        "बैसाख"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "barsha"
+      },
+      "includes": [
+        "वर्ष"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "varsha"
+      },
+      "includes": [
+        "वर्षा"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "bacha"
+      },
+      "includes": [
+        "वाचा"
+      ]
+    }
+  ],
+  "en": {
+    "title": "How to type ब and व in Nepali words | NepType",
+    "heading": "How to type ब and व in Nepali words with Roman letters",
+    "description": "How to type ब and व in Nepali words: use b for both, so bichar gives विचार and biralo gives बिरालो. See when v gives another word, and how to get वन.",
+    "sections": [
+      [
+        "Type the whole word with b",
+        "Type the whole Nepali word with b, the way it usually sounds, and NepType picks ब or व from the word: biralo gives बिरालो (cat) with ब, and bichar gives विचार (thought) with व. Many words with व are said with a b sound in Nepali, which is why the two are easy to mix up. For words with व, v and w work too: bidambana, vidambana and widambana all give विडम्बना (irony).",
+        {
+          "examples": [
+            [
+              "biralo bato katyo.",
+              "बिरालो बाटो काट्यो।"
+            ],
+            [
+              "mero bichar arkai chha.",
+              "मेरो विचार अर्कै छ।"
+            ],
+            [
+              "yo kasto bidambana!",
+              "यो कस्तो विडम्बना!"
+            ],
+            [
+              "yo kasto vidambana ho.",
+              "यो कस्तो विडम्बना हो।"
+            ]
+          ],
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
+            ],
+            [
+              "Nepali letters and their sounds on Wiktionary",
+              "https://en.wiktionary.org/wiki/Wiktionary:Nepali_transliteration"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words with व that you can type with b",
+        "Each of these gave व on the first try in our check, typed with b or with v. In व्यवस्था, type bya and not be: bewastha gives बेवस्था.",
+        {
+          "steps": [
+            "At the start: bigyan gives विज्ञान (science), bidesh gives विदेश (abroad), bibaha gives विवाह (wedding)",
+            "In the middle: kabita gives कविता (poem), jiban gives जीवन (life)",
+            "At the end: anubhab gives अनुभव (experience)",
+            "Joined to य: byayam gives व्यायाम (exercise), byawastha gives व्यवस्था (arrangement)"
+          ],
+          "examples": [
+            [
+              "bigyanko kitab harayo.",
+              "विज्ञानको किताब हरायो।"
+            ],
+            [
+              "bhanjako bibaha falgunma chha.",
+              "भान्जाको विवाह फाल्गुनमा छ।"
+            ],
+            [
+              "byayam garnu ramro ho.",
+              "व्यायाम गर्नु राम्रो हो।"
+            ],
+            [
+              "bewastha",
+              "बेवस्था"
+            ]
+          ]
+        }
+      ],
+      [
+        "Use b when the word has ब",
+        "v and w do not give ब. bihana gives बिहान (morning) and vihana gives विहान. Sometimes you get another word: bato gives बाटो (road), but vato gives वटा, the counting word. viralo gives भिरालो (steep), because v can also stand for भ. If you are not sure which letter a word has, start with b.",
+        {
+          "examples": [
+            [
+              "bihana badal lagyo.",
+              "बिहान बादल लाग्यो।"
+            ],
+            [
+              "vihana",
+              "विहान"
+            ],
+            [
+              "bato",
+              "बाटो"
+            ],
+            [
+              "vato",
+              "वटा"
+            ],
+            [
+              "viralo",
+              "भिरालो"
+            ]
+          ],
+          "links": [
+            [
+              "When v gives भ, and other chat spellings",
+              "/articles/type-nepali-chat-spellings-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "barsha is rain, varsha is a year",
+        "barsha gives वर्षा (rain) and varsha gives वर्ष (year), so \"yo barsha\" comes out as \"this rain\". bacha gives बच्चा (child) and vacha gives वाचा (a promise). If the wrong one is already in your text, click it and pick the other from the suggestions.",
+        {
+          "examples": [
+            [
+              "hijo barsha bhayo.",
+              "हिजो वर्षा भयो।"
+            ],
+            [
+              "yo varsha dhan ramro bhayo.",
+              "यो वर्ष धान राम्रो भयो।"
+            ],
+            [
+              "yo barsha dhan ramro bhayo.",
+              "यो वर्षा धान राम्रो भयो।"
+            ],
+            [
+              "bacha royo.",
+              "बच्चा रोयो।"
+            ],
+            [
+              "vacha",
+              "वाचा"
+            ]
+          ],
+          "links": [
+            [
+              "How to choose a suggestion",
+              "/typing-guide/"
+            ],
+            [
+              "Why bacha gives a double च",
+              "/articles/type-nepali-double-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "How to get वन (forest)",
+        "ban and van are English words too, and in Nepali + EN they stay in Roman letters. Click the word and pick वन, or switch to All Nepali, where both give वन. With मा joined on, banma gives बनमा and vanma gives वनमा.",
+        {
+          "examples": [
+            [
+              "didi ban janubhayo.",
+              "दिदी ban जानुभयो।"
+            ],
+            [
+              "banma kafal pakyo.",
+              "बनमा काफल पाक्यो।"
+            ],
+            [
+              "vanma kafal pakyo.",
+              "वनमा काफल पाक्यो।"
+            ]
+          ]
+        }
+      ],
+      [
+        "वैशाख or बैसाख, विचार or बिचार",
+        "Some words are written both ways. The month is usually वैशाख or बैसाख. vaisakh gives वैशाख. baisakh gives बैशाख with श, which Schmidt's dictionary lists only as a variant of बैसाख; to get बैसाख, pick it from the suggestions. aaitabar gives आइतबार and aaitawar gives आइतवार. bichar always starts as विचार, but बिचार is in its suggestions. References differ: one Nepali grammar blog puts विचार and वैशाख under व, while Schmidt's A Practical Dictionary of Modern Nepali has बैसाख, बिचार and बिदेश as the main entries and विचार and विदेश as variants. If you have to keep to one spelling, check these words before you copy.",
+        {
+          "examples": [
+            [
+              "baisakh",
+              "बैशाख"
+            ],
+            [
+              "vaisakh",
+              "वैशाख"
+            ],
+            [
+              "aaitabar bhetaula.",
+              "आइतबार भेटौँला।"
+            ],
+            [
+              "aaitawar bhetaula.",
+              "आइतवार भेटौँला।"
+            ]
+          ],
+          "links": [
+            [
+              "Rules for ब and व (in Nepali)",
+              "https://nepalibhashabyakaran.blogspot.com/2013/06/blog-post_5413.html"
+            ],
+            [
+              "Schmidt's A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Where these results come from",
+        "These results are from the typing pad on this website, checked on January 1, 2027. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there.",
+        {
+          "links": [
+            [
+              "Type श, ष and स in words",
+              "/articles/type-nepali-sha-sa-letters-roman-input/"
+            ],
+            [
+              "Type ब or व alone, and the rest of the alphabet",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "ब र व भएका शब्द रोमनबाट कसरी लेख्ने? | NepType",
+    "heading": "ब र व भएका शब्द रोमनबाट कसरी लेख्ने?",
+    "description": "ब र व भएका शब्द b राखेर लेख्नुहोस्: bichar बाट विचार, biralo बाट बिरालो आउँछ। b र v ले फरक शब्द कहाँ दिन्छन् र ban बाट वन कसरी ल्याउने हेर्नुहोस्।",
+    "sections": [
+      [
+        "पूरा शब्द b राखेर लेख्नुहोस्",
+        "बोल्दा सुनिने जस्तै b राखेर पूरा शब्द लेख्नुहोस्, NepType ले शब्द हेरेर ब वा व राख्छ: biralo बाट ब भएको बिरालो र bichar बाट व भएको विचार आउँछ। व लेखिने धेरै शब्द बोल्दा ब जस्तै सुनिन्छन्, त्यसैले यी दुई अक्षर झुक्किन्छन्। व भएका शब्दमा v वा w लेखे पनि हुन्छ: bidambana, vidambana र widambana तीनवटैबाट विडम्बना आउँछ।",
+        {
+          "examples": [
+            [
+              "biralo bato katyo.",
+              "बिरालो बाटो काट्यो।"
+            ],
+            [
+              "mero bichar arkai chha.",
+              "मेरो विचार अर्कै छ।"
+            ],
+            [
+              "yo kasto bidambana!",
+              "यो कस्तो विडम्बना!"
+            ],
+            [
+              "yo kasto vidambana ho.",
+              "यो कस्तो विडम्बना हो।"
+            ]
+          ],
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
+            ],
+            [
+              "नेपाली अक्षर र तिनको उच्चारण (Wiktionary, अङ्ग्रेजीमा)",
+              "https://en.wiktionary.org/wiki/Wiktionary:Nepali_transliteration"
+            ]
+          ]
+        }
+      ],
+      [
+        "b लेख्दा पनि व आउने शब्द",
+        "हाम्रो जाँचमा यी शब्द b राखेर लेख्दा पनि, v राखेर लेख्दा पनि पहिलो पटकमै व आयो। व्यवस्था लेख्दा सुरुमा bya लेख्नुहोस्, bewastha बाट बेवस्था आउँछ।",
+        {
+          "steps": [
+            "सुरुमा व: bigyan लेख्दा विज्ञान, bidesh लेख्दा विदेश, bibaha लेख्दा विवाह",
+            "बीचमा व: kabita लेख्दा कविता, jiban लेख्दा जीवन",
+            "अन्त्यमा व: anubhab लेख्दा अनुभव",
+            "य सँग जोडिएको व: byayam लेख्दा व्यायाम, byawastha लेख्दा व्यवस्था"
+          ],
+          "examples": [
+            [
+              "bigyanko kitab harayo.",
+              "विज्ञानको किताब हरायो।"
+            ],
+            [
+              "bhanjako bibaha falgunma chha.",
+              "भान्जाको विवाह फाल्गुनमा छ।"
+            ],
+            [
+              "byayam garnu ramro ho.",
+              "व्यायाम गर्नु राम्रो हो।"
+            ],
+            [
+              "bewastha",
+              "बेवस्था"
+            ]
+          ]
+        }
+      ],
+      [
+        "ब भएको शब्दमा b नै लेख्नुहोस्",
+        "v वा w लेखेर ब आउँदैन। bihana बाट बिहान आउँछ, तर vihana बाट विहान। कहिलेकाहीँ अर्कै शब्द आउँछ: bato बाट बाटो, तर vato बाट वटा। viralo लेख्दा भिरालो आउँछ, किनभने v ले भ पनि जनाउँछ। कुन अक्षर हो थाहा नभए पहिले b लेखेर हेर्नुहोस्।",
+        {
+          "examples": [
+            [
+              "bihana badal lagyo.",
+              "बिहान बादल लाग्यो।"
+            ],
+            [
+              "vihana",
+              "विहान"
+            ],
+            [
+              "bato",
+              "बाटो"
+            ],
+            [
+              "vato",
+              "वटा"
+            ],
+            [
+              "viralo",
+              "भिरालो"
+            ]
+          ],
+          "links": [
+            [
+              "v बाट भ आउने र च्याटका अरू हिज्जे",
+              "/articles/type-nepali-chat-spellings-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "barsha बाट वर्षा, varsha बाट वर्ष",
+        "barsha बाट पानी पर्ने वर्षा आउँछ, varsha बाट साल जनाउने वर्ष। त्यसैले यो वर्ष लेख्न खोज्दा yo barsha लेखे यो वर्षा आउँछ। bacha बाट बच्चा र vacha बाट वाचा आउँछ। अर्कै शब्द आइसकेको छ भने त्यसमा थिचेर सुझावबाट चाहिएको शब्द छान्नुहोस्।",
+        {
+          "examples": [
+            [
+              "hijo barsha bhayo.",
+              "हिजो वर्षा भयो।"
+            ],
+            [
+              "yo varsha dhan ramro bhayo.",
+              "यो वर्ष धान राम्रो भयो।"
+            ],
+            [
+              "yo barsha dhan ramro bhayo.",
+              "यो वर्षा धान राम्रो भयो।"
+            ],
+            [
+              "bacha royo.",
+              "बच्चा रोयो।"
+            ],
+            [
+              "vacha",
+              "वाचा"
+            ]
+          ],
+          "links": [
+            [
+              "सुझाव कसरी छान्ने",
+              "/typing-guide/"
+            ],
+            [
+              "bacha बाट बच्चा किन आउँछ",
+              "/articles/type-nepali-double-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "वन कसरी लेख्ने?",
+        "ban र van अङ्ग्रेजी शब्द पनि हुन्, र Nepali + EN मा रोमनमै रहन्छन्। शब्दमा थिचेर वन छान्नुहोस्, वा All Nepali रोज्नुहोस्; त्यहाँ दुवैबाट वन आउँछ। मा जोडेर लेख्दा banma बाट बनमा र vanma बाट वनमा।",
+        {
+          "examples": [
+            [
+              "didi ban janubhayo.",
+              "दिदी ban जानुभयो।"
+            ],
+            [
+              "banma kafal pakyo.",
+              "बनमा काफल पाक्यो।"
+            ],
+            [
+              "vanma kafal pakyo.",
+              "वनमा काफल पाक्यो।"
+            ]
+          ]
+        }
+      ],
+      [
+        "वैशाख कि बैसाख, विचार कि बिचार?",
+        "केही शब्द दुवै तरिकाले लेखिन्छन्। महिनाको नाम प्रायः वैशाख वा बैसाख लेखिन्छ। vaisakh बाट वैशाख आउँछ। baisakh बाट श भएको बैशाख आउँछ, जसलाई श्मिटको शब्दकोशले बैसाख कै अर्को रूप मात्र भनेको छ। बैसाख चाहिए सुझावबाट छान्नुहोस्। aaitabar बाट आइतबार र aaitawar बाट आइतवार आउँछ। bichar लेख्दा विचार आउँछ, बिचार भने सुझावमा भेटिन्छ। व्याकरण र शब्दकोशमा पनि फरक पाइन्छ। एउटा नेपाली व्याकरण ब्लगले विचार र वैशाख लाई व लेखिने शब्दमा राखेको छ। श्मिटको A Practical Dictionary of Modern Nepali मा भने बैसाख, बिचार र बिदेश मुख्य हिज्जे हुन्, विचार र विदेश लाई तिनकै अर्को रूप भनिएको छ। एउटै हिज्जे चलाउनुपर्ने भए कपी गर्नुअघि यस्ता शब्द हेर्नुहोस्।",
+        {
+          "examples": [
+            [
+              "baisakh",
+              "बैशाख"
+            ],
+            [
+              "vaisakh",
+              "वैशाख"
+            ],
+            [
+              "aaitabar bhetaula.",
+              "आइतबार भेटौँला।"
+            ],
+            [
+              "aaitawar bhetaula.",
+              "आइतवार भेटौँला।"
+            ]
+          ],
+          "links": [
+            [
+              "ब र व को प्रयोगका नियम",
+              "https://nepalibhashabyakaran.blogspot.com/2013/06/blog-post_5413.html"
+            ],
+            [
+              "श्मिटको A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ]
+          ]
+        }
+      ],
+      [
+        "यी नतिजा कहाँका हुन्",
+        "यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२७ जनवरी १ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ।",
+        {
+          "links": [
+            [
+              "श, ष र स भएका शब्द लेख्ने तरिका",
+              "/articles/type-nepali-sha-sa-letters-roman-input/"
+            ],
+            [
+              "ब वा व मात्रै र वर्णमालाका अरू अक्षर लेख्ने तरिका",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  }
+}
