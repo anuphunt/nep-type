@@ -94,6 +94,40 @@ class KeyboardLogicTest {
     }
 
     @Test
+    fun shortcutsAreForTextEmailAndLinkFields() {
+        val text = InputType.TYPE_CLASS_TEXT
+        val variations = listOf(
+            InputType.TYPE_TEXT_VARIATION_NORMAL to true, InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE to true,
+            InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE to true, InputType.TYPE_TEXT_VARIATION_PERSON_NAME to true,
+            InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS to true, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT to true,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT to true, InputType.TYPE_TEXT_VARIATION_FILTER to true,
+            InputType.TYPE_TEXT_VARIATION_PHONETIC to true,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS to true, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS to true,
+            InputType.TYPE_TEXT_VARIATION_URI to true,
+            InputType.TYPE_TEXT_VARIATION_PASSWORD to false, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD to false,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD to false,
+        )
+        for ((variation, allowed) in variations) {
+            assertEquals("$variation", allowed, NepTypeInputMethodService.allowsShortcuts(text or variation))
+            assertEquals("$variation", allowed, NepTypeInputMethodService.allowsShortcuts(text or variation or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+            // NepType's own box for Roman letters.
+            assertFalse(NepTypeInputMethodService.allowsShortcuts(text or variation, romanPad = true))
+        }
+        for (type in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME, InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE,
+            InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME, InputType.TYPE_NULL)) {
+            assertFalse("$type", NepTypeInputMethodService.allowsShortcuts(type))
+        }
+    }
+
+    @Test
+    fun aWordRightAfterAShortcutCanGoBackToItsLetters() {
+        val beside = TappedCompletion("the", "teh", " ", autoCorrected = true, joined = true)
+        assertEquals("the ", beside.written("Ramthe ", ""))
+        assertNull(beside.copy(joined = false).written("Ramthe ", ""))
+    }
+
+    @Test
     fun messagesConvert() {
         val text = InputType.TYPE_CLASS_TEXT
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text))

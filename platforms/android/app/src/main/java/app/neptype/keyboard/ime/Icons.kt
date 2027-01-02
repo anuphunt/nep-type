@@ -12,7 +12,7 @@ import kotlin.math.sin
  * so they stay sharp at every density.
  */
 enum class Icon {
-    SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, SEARCH, SEND, ARROW_RIGHT, ARROW_LEFT, CHECK, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
+    SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, SEARCH, SEND, ARROW_RIGHT, ARROW_LEFT, CHECK, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT, CHEVRON_LEFT, FULL_WIDTH,
     CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD, UNDO, REDO, MIC, MIC_OFF, LOCK, STOP;
 
     companion object {
@@ -98,6 +98,15 @@ object IconPainter {
             Icon.CHEVRON_DOWN -> { path.moveTo(6f, 9.5f); path.lineTo(12f, 15.5f); path.lineTo(18f, 9.5f); canvas.drawPath(path, paint) }
             Icon.CHEVRON_UP -> { path.moveTo(6f, 15f); path.lineTo(12f, 9f); path.lineTo(18f, 15f); canvas.drawPath(path, paint) }
             Icon.CHEVRON_RIGHT -> { path.moveTo(9f, 6f); path.lineTo(15f, 12f); path.lineTo(9f, 18f); canvas.drawPath(path, paint) }
+            Icon.CHEVRON_LEFT -> { path.moveTo(15f, 6f); path.lineTo(9f, 12f); path.lineTo(15f, 18f); canvas.drawPath(path, paint) }
+            Icon.FULL_WIDTH -> {
+                // An arrow into each corner.
+                for (x in listOf(-1f, 1f)) for (y in listOf(-1f, 1f)) {
+                    path.moveTo(12 + 3.5f * x, 12 + 8f * y); path.lineTo(12 + 8f * x, 12 + 8f * y); path.lineTo(12 + 8f * x, 12 + 3.5f * y)
+                    path.moveTo(12 + 8f * x, 12 + 8f * y); path.lineTo(12 + 3f * x, 12 + 3f * y)
+                }
+                canvas.drawPath(path, paint)
+            }
             Icon.CLOSE -> { canvas.drawLine(6f, 6f, 18f, 18f, paint); canvas.drawLine(18f, 6f, 6f, 18f, paint) }
             Icon.GEAR -> {
                 // Eight teeth, each with a wide foot and a narrower top.

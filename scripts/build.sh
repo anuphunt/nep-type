@@ -22,6 +22,7 @@ python3 scripts/engine-data.py stage "$APP/Contents/Resources"
 cp data/sources/CMUDICT-LICENSE.txt "$APP/Contents/Resources/Licenses/CMUDICT-LICENSE.txt"
 cp data/compiled/roman-nepali.manifest.json "$APP/Contents/Resources/Licenses/ROMAN-NEPALI-PROVENANCE.json"
 cp data/sources/AKSHARANTAR-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/AKSHARANTAR-ATTRIBUTION.txt"
+cp data/sources/SAMBAT-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/SAMBAT-ATTRIBUTION.txt"
 cp data/sources/GOOGLE-NE-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/GOOGLE-NE-ATTRIBUTION.txt"
 cp "$NEPTYPE_BIN_PATH/NepType" "$APP/Contents/MacOS/NepType"
 # The app links Sparkle (in-app updates) from Contents/Frameworks. ditto keeps

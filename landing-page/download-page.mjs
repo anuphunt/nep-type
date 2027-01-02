@@ -1,8 +1,8 @@
-import {iosAppUrl} from './platform.mjs';
+import {androidAppUrl, iosAppUrl} from './platform.mjs';
 
 export const downloadPage = {
-  en: {title:'Nepali Keyboard Download for iPhone, Mac & Windows | NepType', heading:'Download the NepType Nepali keyboard.', homeHeading:'Download NepType.', intro:'Type Nepali with English letters and pick the spelling you mean: type namaste and get नमस्ते. NepType is free, works offline on Mac and Windows PCs, and never sends your typing anywhere.', description:'Download NepType, a free Nepali keyboard: type Nepali with English letters on iPhone, Mac and Windows PC. Android and Linux apps are coming soon.', sections:[]},
-  ne: {title:'नेपाली किबोर्ड डाउनलोड: iPhone, Mac र Windows | NepType', heading:'NepType नेपाली किबोर्ड डाउनलोड गर्नुहोस्।', homeHeading:'NepType डाउनलोड गर्नुहोस्।', intro:'अंग्रेजी अक्षरमा टाइप गर्नुहोस् र चाहेको हिज्जे छान्नुहोस्: namaste टाइप गर्दा नमस्ते आउँछ। NepType निःशुल्क छ, Mac र Windows कम्प्युटरमा इन्टरनेटबिना चल्छ, र तपाईंले लेखेको कहीँ पठाउँदैन।', description:'NepType निःशुल्क नेपाली किबोर्ड हो: iPhone, Mac र Windows कम्प्युटरमा अंग्रेजी अक्षरमा टाइप गरेर नेपाली लेख्नुहोस्। Android र Linux एप आउँदैछन्।', sections:[]}
+  en: {title:'Nepali Keyboard Download: iPhone, Android, Mac, Windows | NepType', heading:'Download the NepType Nepali keyboard.', homeHeading:'Download NepType.', intro:'Type Nepali with English letters and pick the spelling you mean: type namaste and get नमस्ते. NepType is free, works offline on Mac and Windows PCs, and never sends your typing anywhere.', description:'Download NepType, a free Nepali keyboard: type Nepali with English letters on iPhone, Android, Mac and Windows PC. A Linux app is coming soon.', sections:[]},
+  ne: {title:'नेपाली किबोर्ड डाउनलोड: iPhone, Android, Mac र Windows | NepType', heading:'NepType नेपाली किबोर्ड डाउनलोड गर्नुहोस्।', homeHeading:'NepType डाउनलोड गर्नुहोस्।', intro:'अंग्रेजी अक्षरमा टाइप गर्नुहोस् र चाहेको हिज्जे छान्नुहोस्: namaste टाइप गर्दा नमस्ते आउँछ। NepType निःशुल्क छ, Mac र Windows कम्प्युटरमा इन्टरनेटबिना चल्छ, र तपाईंले लेखेको कहीँ पठाउँदैन।', description:'NepType निःशुल्क नेपाली किबोर्ड हो: iPhone, Android, Mac र Windows कम्प्युटरमा अंग्रेजी अक्षरमा टाइप गरेर नेपाली लेख्नुहोस्। Linux एप आउँदैछ।', sections:[]}
 };
 
 const icons = {
@@ -39,7 +39,7 @@ function renderDownloads(locale, {mac, windows, macInfo, windowsInfo}, escape, e
     {id:'macOS', name:'Mac', requirement:ne ? 'macOS 13 वा पछिल्लो' : 'macOS 13 or later', architecture:'Apple silicon · Intel', url:mac, facts:releaseFacts(locale, macInfo), slug:'mac', label:ne ? 'Mac का लागि डाउनलोड' : 'Download for Mac', file:'.dmg'},
     {id:'Windows', name:'Windows', requirement:'Windows 10 / 11', architecture:ne ? 'Intel वा AMD · x64' : 'Intel or AMD · x64', url:windows, facts:releaseFacts(locale, windowsInfo), slug:'windows', label:ne ? 'Windows का लागि डाउनलोड गर्नुहोस्' : 'Download for Windows', file:'.exe'},
     {id:'iOS', name:'iPhone', requirement:ne ? 'iOS 17 वा पछिल्लो' : 'iOS 17 or later', architecture:ne ? 'नेपाली किबोर्ड' : 'Nepali keyboard', url:iosAppUrl, label:ne ? 'App Store मा हेर्नुहोस्' : 'Get on the App Store', file:'App Store'},
-    {id:'Android', name:'Android', requirement:ne ? 'Android का लागि' : 'For Android', architecture:ne ? 'सार्वजनिक डाउनलोड आउन बाँकी छ' : 'Public release on the way'},
+    {id:'Android', name:'Android', requirement:ne ? 'Android 9 वा पछिल्लो' : 'Android 9 or later', architecture:ne ? 'नेपाली किबोर्ड' : 'Nepali keyboard', url:androidAppUrl, label:ne ? 'Google Play मा हेर्नुहोस्' : 'Get it on Google Play', file:'Google Play'},
     {id:'Linux', name:'Linux', requirement:ne ? 'Linux का लागि' : 'For Linux', architecture:ne ? 'प्याकेजको विवरण आउन बाँकी छ' : 'Package details to come'}
   ];
   const cards = platforms.map(p => `<article class="download-card${p.url ? '' : ' download-card-pending'}" data-platform-card="${p.id}" aria-labelledby="platform-${p.id}">

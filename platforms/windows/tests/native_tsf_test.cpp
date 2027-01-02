@@ -7,6 +7,7 @@
 #include "field_policy.h"
 #include <textstor.h>
 #include <uiautomation.h>
+#include <richedit.h>
 #include <oleauto.h>
 #include <cstdlib>
 #include <cstring>
@@ -345,6 +346,13 @@ static int run(int argc,wchar_t** argv) {
     }
     CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
     pump(); CHECK(!choices_window()); // a late answer does not bring it back
+    // Google Docs places a word only after its key: the box opens once there is a layout.
+    store.replace(L"",0); store.fail_ext=true;
+    for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
+    for(const auto until=GetTickCount64()+100; GetTickCount64()<until; Sleep(5)) pump();
+    CHECK(!choices_window()); store.fail_ext=false;
+    for(const auto until=GetTickCount64()+2000; !choices_window() && GetTickCount64()<until; Sleep(5)) pump();
+    CHECK(choices_window()!=nullptr); CHECK(key(VK_ESCAPE)); CHECK(!choices_window());
     // Space with no pause still writes the whole word, never an earlier part of it.
     store.replace(L"",0);
     for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
@@ -436,6 +444,26 @@ static int run(int argc,wchar_t** argv) {
     CHECK(key(VK_SPACE,true,true)); // All Nepali -> English
     CHECK(!key('X') && store.text==unchanged);
     CHECK(key(VK_SPACE,true,true,true)); // English -> the other Nepali mode: Nepali + EN (saved again)
+    // Apps that leave keys to Windows (Rich Edit) give Ctrl+Alt keys only as preserved keys.
+    auto alt_space=[&] {
+        const TF_PRESERVEDKEY wanted{VK_SPACE,TF_MOD_CONTROL|TF_MOD_SHIFT|TF_MOD_ALT};
+        GUID id{}; CHECK(keys->GetPreservedKey(context.get(),&wanted,&id)==S_OK);
+        BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved);
+        state[VK_CONTROL]=state[VK_SHIFT]=state[VK_MENU]=0x80; SetKeyboardState(state);
+        BOOL eaten=FALSE; CHECK(SUCCEEDED(keys->SimulatePreservedKey(context.get(),id,&eaten)));
+        SetKeyboardState(saved);
+        return eaten!=FALSE;
+    };
+    auto mode_now=[] {
+        DWORD value=99,size=sizeof(value);
+        RegGetValueW(HKEY_CURRENT_USER,L"Software\\NepType\\Keyboard",L"NepaliMode",RRF_RT_REG_DWORD,nullptr,&value,&size);
+        return value;
+    };
+    CHECK(alt_space() && mode_now()==2);
+    CHECK(alt_space() && mode_now()==2); // held down: Windows repeats it, the mode stays
+    // The key is up, though Ctrl, Shift and Alt may still be down: a quick second press counts.
+    for(const auto until=GetTickCount64()+100; GetTickCount64()<until; Sleep(5)) pump();
+    CHECK(alt_space() && mode_now()==0);
     // Focus moving away and back re-reads the mode, as when another window of the app
     // (another UI thread) or another app changed it meanwhile.
     ComPtr<ITfDocumentMgr> other_document; CHECK(SUCCEEDED(thread->CreateDocumentMgr(other_document.put())));
@@ -460,6 +488,20 @@ static int run(int argc,wchar_t** argv) {
     CHECK(key(VK_SPACE,true,true,true));
     CHECK(saved_nepali_mode()==0);
     other_document.reset();
+    // A real Rich Edit field, as in Notepad. It declares no input scope and answers E_FAIL when
+    // asked for one: ordinary text. One with the password style stays as typed.
+    CHECK(LoadLibraryW(L"Msftedit.dll")!=nullptr);
+    for(const DWORD password : {0L,ES_PASSWORD}) {
+        HWND field=CreateWindowExW(0,L"RICHEDIT50W",L"",WS_CHILD|WS_VISIBLE|password,0,0,400,60,store.window,nullptr,GetModuleHandleW(nullptr),nullptr);
+        CHECK(field!=nullptr);
+        SendMessageW(field,EM_SETEDITSTYLE,SES_USECTF,SES_USECTF);
+        SetFocus(field); pump(); CHECK(GetFocus()==field);
+        for(auto vk : {'G','H','A','R',' '}) CHECK(key(vk)==!password);
+        wchar_t typed[16]{}; GetWindowTextW(field,typed,16);
+        CHECK(std::wstring(typed)==(password ? L"" : L"घर "));
+        DestroyWindow(field);
+    }
+    SetFocus(store.window); require_hr("Focus test document after Rich Edit",thread->SetFocus(document.get())); pump();
     keys.reset(); client_ids.reset();
     require_hr("Deactivate/unregister test profile",profile.finish()); pump();
     ComPtr<ITfDocumentMgr> detached;

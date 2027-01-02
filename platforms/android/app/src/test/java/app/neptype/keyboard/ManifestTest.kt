@@ -1,6 +1,7 @@
 package app.neptype.keyboard
 
 import app.neptype.keyboard.core.MyWords
+import app.neptype.keyboard.core.Shortcuts
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
@@ -42,18 +43,20 @@ class ManifestTest {
         assertEquals("the answer would be lost", "", activity.has("noHistory"))
     }
 
-    /** My words is on this phone only: no backup, no copy to a new phone, and no other app can open its page. */
-    @Test fun myWordsStaysOnThePhone() {
+    /** My words and shortcuts are on this phone only: no backup, no copy to a new phone, and no other app can open their pages. */
+    @Test fun myWordsAndShortcutsStayOnThePhone() {
         val app = main.all("application").single()
         assertEquals("false", app.has("allowBackup"))
         assertEquals("@xml/data_extraction_rules", app.has("dataExtractionRules"))
         val rules = Manifest("src/main/res/xml/data_extraction_rules.xml")
         for (way in listOf("cloud-backup", "device-transfer")) {
             val left = rules.all(way).single().getElementsByTagName("exclude").let { list -> List(list.length) { list.item(it) as Element } }
-            // The file is in device-protected storage, which has its own domain.
-            assertEquals(way, listOf("device_sharedpref" to "${MyWords.FILE}.xml"), left.map { it.getAttribute("domain") to it.getAttribute("path") })
+            // The files are in device-protected storage, which has its own domain.
+            assertEquals(way, listOf(MyWords.FILE, Shortcuts.FILE).map { "device_sharedpref" to "$it.xml" }, left.map { it.getAttribute("domain") to it.getAttribute("path") })
         }
-        val page = main.all("activity").single { it.has("name") == ".app.MyWordsActivity" }
-        assertEquals("false", page.has("exported"))
+        for (name in listOf(".app.MyWordsActivity", ".app.ShortcutsActivity")) {
+            val page = main.all("activity").single { it.has("name") == name }
+            assertEquals(name, "false", page.has("exported"))
+        }
     }
 }

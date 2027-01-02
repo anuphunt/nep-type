@@ -1,0 +1,72 @@
+# Sentences for tuning Nepali swiping, written for NepType (project-authored, MIT). Columns: Roman as
+# swiped, the text in Nepali + EN, the text in All Nepali; / separates accepted spellings.
+# Tune on these only. evaluation/realtext and evaluation/nepalipi are for measuring, never for tuning.
+ma bholi ghar janchu	म भोलि घर जान्छु	म भोलि घर जान्छु
+hajur kun gaun ma basnu huncha	हजुर कुन गाउँ मा बस्नु हुन्छ	हजुर कुन गाउँ मा बस्नु हुन्छ
+hamro gaun ramro cha	हाम्रो गाउँ राम्रो छ	हाम्रो गाउँ राम्रो छ
+aama le khana pakaunu bhayo	आमा ले खाना पकाउनु भयो	आमा ले खाना पकाउनु भयो
+mero bhai school jancha	मेरो भाइ school जान्छ	मेरो भाइ स्कुल जान्छ
+aja pani parcha hola	आज पानी पर्छ होला	आज पानी पर्छ होला
+malai chiya man parcha	मलाई चिया मन पर्छ	मलाई चिया मन पर्छ
+yo kitab kasko ho	यो किताब कसको हो	यो किताब कसको हो
+hami sanibar pokhara janchau	हामी शनिबार पोखरा जान्छौँ/जान्छौं	हामी शनिबार पोखरा जान्छौँ/जान्छौं
+didi bajar bata tarkari lyaunu bhayo	दिदी बजार बाट तरकारी ल्याउनु भयो	दिदी बजार बाट तरकारी ल्याउनु भयो
+baba ko kam sakiyo	बाबा को काम सकियो	बाबा को काम सकियो
+nepalko himal dherai sundar cha	नेपालको हिमाल धेरै सुन्दर छ	नेपालको हिमाल धेरै सुन्दर छ
+mausam chiso bhayo	मौसम चिसो भयो	मौसम चिसो भयो
+timro naam ke ho	तिम्रो नाम के हो	तिम्रो नाम के हो
+ma kitab padhdai chu	म किताब पढ्दै छु	म किताब पढ्दै छु
+usko ghar tadha cha	उसको घर टाढा छ	उसको घर टाढा छ
+bahini lai jwaro aayo	बहिनी लाई ज्वरो आयो	बहिनी लाई ज्वरो आयो
+sathi sanga film herna gaye	साथी सँग film हेर्न गएँ/गए	साथी सँग फिल्म हेर्न गएँ/गए
+beluka kati baje sutne	बेलुका/बेलुकी कति बजे सुत्ने	बेलुका/बेलुकी कति बजे सुत्ने
+usle kehi bhanena	उसले केही/केहि भनेन	उसले केही/केहि भनेन
+hijo rati nindra lagena	हिजो राति निन्द्रा लागेन	हिजो राति निन्द्रा लागेन
+bus ma dherai bhid thiyo	bus मा धेरै भीड थियो	बस मा धेरै भीड थियो
+ghar ma ko cha	घर मा को छ	घर मा को छ
+tato pani khanu	तातो पानी खानु	तातो पानी खानु
+timro didi pani aaunu huncha	तिम्रो दिदी पनि आउनु हुन्छ	तिम्रो दिदी पनि आउनु हुन्छ
+yo kura sahi ho	यो कुरा सही हो	यो कुरा सही हो
+dashain ma gaun jane	दशैं/दशैँ मा गाउँ जाने	दशैं/दशैँ मा गाउँ जाने
+bachha haru khelna gaye	बच्चा हरू/हरु खेल्न गए	बच्चा हरू/हरु खेल्न गए
+sarkar le naya niyam banayo	सरकार ले नयाँ नियम बनायो	सरकार ले नयाँ नियम बनायो
+uni kathmandu ma basche	उनी काठमाडौं/काठमाडौँ/काठमान्डु मा बस्छे	उनी काठमाडौं/काठमाडौँ/काठमान्डु मा बस्छे
+kina dhilo bhayo	किन ढिलो भयो	किन ढिलो भयो
+bhok lagyo khana khau	भोक लाग्यो खाना खाऊ/खाउ/खाऔं	भोक लाग्यो खाना खाऊ/खाउ/खाऔं
+sabai jana thik cha	सबै जना ठिक/ठीक छ	सबै जना ठिक/ठीक छ
+bijuli gayo batti bala	बिजुली गयो बत्ती बाल	बिजुली गयो बत्ती बाल
+khet ma dhan ropne bela bhayo	खेत मा धान रोप्ने बेला भयो	खेत मा धान रोप्ने बेला भयो
+hajur lai kasto cha	हजुर लाई कस्तो छ	हजुर लाई कस्तो छ
+mero kotha sano cha	मेरो कोठा सानो छ	मेरो कोठा सानो छ
+bato ma dhulo cha	बाटो मा धुलो छ	बाटो मा धुलो छ
+kukur le bhukyo	कुकुर ले भुक्यो	कुकुर ले भुक्यो
+usle malai bolayo	उसले मलाई बोलायो	उसले मलाई बोलायो
+sanjh ma dal bhat pakau	साँझ/सांझ मा दाल भात पकाऊ/पकाउ	साँझ/सांझ मा दाल भात पकाऊ/पकाउ
+ma office bata farkidai chu	म office बाट फर्किदै/फर्किँदै छु	म अफिस बाट फर्किदै/फर्किँदै छु
+meeting kati baje cha	meeting कति बजे छ	मिटिङ कति बजे छ
+timi online chau	तिमी online छौ	तिमी अनलाइन छौ
+mero phone ma charge chaina	मेरो phone मा charge छैन	मेरो फोन मा चार्ज छैन
+video herera hasyo	video हेरेर हाँस्यो	भिडियो हेरेर हाँस्यो
+internet chalena	internet चलेन	इन्टरनेट चलेन
+password birsiyo	password बिर्सियो	पासवर्ड बिर्सियो
+yo app ramro cha	यो app राम्रो छ	यो एप राम्रो छ
+ticket kinna gaye	ticket किन्न गएँ/गए	टिकट किन्न गएँ/गए
+doctor lai dekhau	doctor लाई देखाऊ/देखाउ	डाक्टर/डक्टर लाई देखाऊ/देखाउ
+hospital najikai cha	hospital नजिकै छ	हस्पिटल/अस्पताल नजिकै छ
+class sakiyo aba ghar jau	class सकियो अब घर जाऊ/जाउ/जाऔं	क्लास सकियो अब घर जाऊ/जाउ/जाऔं
+exam ko result aayo	exam को result आयो	एक्जाम/इक्जाम को रिजल्ट आयो
+laptop kinne paisa chaina	laptop किन्ने पैसा छैन	ल्यापटप किन्ने पैसा छैन
+photo pathau na	photo पठाऊ/पठाउ न	फोटो पठाऊ/पठाउ न
+bank banda cha	bank बन्द छ	बैंक/बैङ्क बन्द छ
+project ko kam baki cha	project को काम बाँकी/बाकी छ	प्रोजेक्ट/प्रोजेक्ट को काम बाँकी/बाकी छ
+taxi bolau	taxi बोलाऊ/बोलाउ	ट्याक्सी बोलाऊ/बोलाउ
+party ma ko ko aaucha	party मा को को आउँछ	पार्टी मा को को आउँछ
+message pathaye	message पठाएँ/पठाए	म्यासेज/मेसेज पठाएँ/पठाए
+hotel ma basyo	hotel मा बस्यो	होटल/होटेल मा बस्यो
+team le game jityo	team ले game जित्यो	टिम ले गेम जित्यो
+the weather is nice today	the weather is nice today	-
+please send me the report	please send me the report	-
+thank you for your help	thank you for your help	-
+see you tomorrow morning	see you tomorrow morning	-
+i will call you later	i will call you later	-
+let me know when you are free	let me know when you are free	-

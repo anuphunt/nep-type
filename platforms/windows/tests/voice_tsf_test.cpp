@@ -124,6 +124,15 @@ struct App {
         return eaten != FALSE;
     }
     bool speak() { return key('M', "csa"); }
+    bool speak_preserved() { // the shortcut as an app gives it that leaves keys to Windows (Rich Edit)
+        const TF_PRESERVEDKEY wanted{'M', TF_MOD_CONTROL | TF_MOD_SHIFT | TF_MOD_ALT};
+        GUID id{}; CHECK(keys->GetPreservedKey(field->context.get(), &wanted, &id) == S_OK);
+        BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved);
+        state[VK_CONTROL] = state[VK_SHIFT] = state[VK_MENU] = 0x80; SetKeyboardState(state);
+        BOOL eaten = FALSE; CHECK(SUCCEEDED(keys->SimulatePreservedKey(field->context.get(), id, &eaten)));
+        SetKeyboardState(saved);
+        return eaten != FALSE;
+    }
     void type(const char* text) { for (; *text; ++text) key(*text == ' ' ? VK_SPACE : *text == ',' ? VK_OEM_COMMA : *text == '.' ? VK_OEM_PERIOD : static_cast<UINT>(*text - 'a' + 'A')); }
     std::wstring& text() { return field->store.text; }
     bool composing() { // whether a word is still open in the field
@@ -189,6 +198,13 @@ int app(const fs::path& helper) {
         CHECK(until([] { return !indicator(); }, 4000)); // the microphone and its window go together
         CHECK(!a.composing()); CHECK(GetClipboardSequenceNumber() == clipboard);
         a.type("ma "); CHECK(a.text() == ghar + bazaar + L"म ");
+    }
+    step("the shortcut as a preserved key");
+    {
+        auto h = said("म घर जान्छु\n"); a.open(L"");
+        CHECK(a.speak_preserved()); a.speak_preserved(); // held down: it goes on listening
+        CHECK(until([] { return indicator() != nullptr; }, 3000)); CHECK(a.shows(ghar));
+        CHECK(a.speak_preserved()); CHECK(until([] { return !indicator(); }, 4000)); // pressed again: it stops
     }
     step("an open word stays as it was typed");
     { auto h = said("म घर जान्छु\n"); a.open(L""); a.type("ghar"); CHECK(a.speak()); CHECK(until([&] { return a.text().size() > 6; }, 8000)); CHECK(a.text().rfind(L"ghar", 0) == 0); CHECK(a.speak()); }

@@ -1,0 +1,1069 @@
+{
+  "slug": "type-nepali-double-letters-roman-input",
+  "topicId": "nepali-double-letters",
+  "status": "published",
+  "published": "2026-12-31",
+  "primaryQuery": "how to type double letters in Nepali (बच्चा, शुद्ध, श्रद्धाञ्जली)",
+  "searchIntent": "Get a doubled or closely joined consonant right in a Nepali word typed in Roman letters (बच्चा, खुट्टा, शुद्ध, सञ्जाल, श्रद्धाञ्जली), know when one letter is enough and when it gives another word (पाक, पात, श्राद्ध), and repair the word when that happens.",
+  "originalValue": "Current-engine results (origin/main 26a89846): doubled consonants typed once and twice, with the words where one letter gives another word (paka, utar, pata) or the wrong spelling (chhuti) set beside those where it does not (bacha, khuta, madat, dili); द्ध from ddh, dd and dh with the exceptions sudha and budha; श्रद्धा against श्राद्ध; and which words take ञ्ज or न्ज, compared with Schmidt's dictionary.",
+  "overlapReview": "The half letters page explains conjuncts in general (पुस्तक, प्रश्न, क्षेत्र), the stored halant and a bare half letter; it has no word with a doubled consonant, द्ध or ञ्ज, and is linked. The half ra page owns joined र. The ट/ठ/ड/ढ/ण page owns the choice between dental and retroflex letters and is linked. The श/ष/स page has no श्रद्धा words. The आ page covers doubling vowels, not consonants.",
+  "keywordEvidence": {
+    "measured": false,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured. The basis is three reader reports: GitHub issues 446 (bacha), 447 (shrddanjali) and 328 (udhyog). Search Console (December 2 to 29, 2026) has only a loosely related row: \"how to type half letter in nepali\", 10 impressions at 8.4, which the half letters page answers."
+  },
+  "research": [
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/446",
+      "checked": "2026-12-31",
+      "note": "Reader report: Bacha gave वाचा, wanted बच्चा. Fixed in the engine by PR 445."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/447",
+      "checked": "2026-12-31",
+      "note": "Reader report: shrddanjali gave a broken word, wanted श्रद्धाञ्जली. Fixed by PRs 448 and 450."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/328",
+      "checked": "2026-12-31",
+      "note": "Reader report: Udhyog gave उध्योग, wanted उद्योग. Shows the same confusion between द and ध in a joined pair."
+    },
+    {
+      "url": "https://dsal.uchicago.edu/dictionaries/schmidt/",
+      "checked": "2026-12-31",
+      "note": "Headword searches in the online edition: शुद्ध (p. 595, pronounced sudda, alternatively suddha), श्रद्धा (p. 597, reverence), उद्देश्य (p. 58) with no entry for उदेश्य, पन्जा (p. 366) and सन्चो (p. 607) with न and no entries for पञ्जा or सञ्चो. फूल (p. 412) is flower, with फूल चढाउनु for offering flowers; फुल (p. 411) is egg first. श्रद्धाञ्जली and श्रद्धाञ्जलि are both absent, but its headword is अञ्जली (p. 7) with a long ी, so the article does not call either spelling the correct one."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-31",
+      "note": "Shared Rust/Wasm engine built from origin/main 26a89846 verifies every displayed pair and the suggestion choices."
+    }
+  ],
+  "exampleContexts": [
+    "a small child playing",
+    "a sore leg",
+    "missing sandals",
+    "a promise to come",
+    "pushing a door",
+    "the last page of a book",
+    "asking about a holiday",
+    "buying ghee",
+    "Buddha Jayanti",
+    "a condolence message",
+    "a grandfather's shraddha rite",
+    "posting a photo"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "sano bachcha bhuima khelirahechha.",
+        "mode": 0
+      },
+      "expectedText": "सानो बच्चा भुइँमा खेलिरहेछ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero khutta dukhyo.",
+        "mode": 0
+      },
+      "expectedText": "मेरो खुट्टा दुख्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chappal kaha chha?",
+        "mode": 0
+      },
+      "expectedText": "चप्पल कहाँ छ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ma bholi pakka aaunchhu.",
+        "mode": 0
+      },
+      "expectedText": "म भोलि पक्का आउँछु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dhokama dhakka dinuhos.",
+        "mode": 0
+      },
+      "expectedText": "ढोकामा धक्का दिनुहोस्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "uttar dinuhos.",
+        "mode": 0
+      },
+      "expectedText": "उत्तर दिनुहोस्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pustakko pachhillo panna.",
+        "mode": 0
+      },
+      "expectedText": "पुस्तकको पछिल्लो पन्ना।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aamako ichchha",
+        "mode": 0
+      },
+      "expectedText": "आमाको इच्छा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bacha nidayo.",
+        "mode": 0
+      },
+      "expectedText": "बच्चा निदायो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhuti kahile ho?",
+        "mode": 0
+      },
+      "expectedText": "छुटी कहिले हो?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhutti kahile ho?",
+        "mode": 0
+      },
+      "expectedText": "छुट्टी कहिले हो?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pata lagena.",
+        "mode": 0
+      },
+      "expectedText": "पात लागेन।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "patta lagena.",
+        "mode": 0
+      },
+      "expectedText": "पत्ता लागेन।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shuddha ghiu kinnu.",
+        "mode": 0
+      },
+      "expectedText": "शुद्ध घिउ किन्नु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sudha ghiu kinnu.",
+        "mode": 0
+      },
+      "expectedText": "सुधा घिउ किन्नु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami buddha jayantima gumba gayaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी बुद्ध जयन्तीमा गुम्बा गयौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "timro uddeshya ke ho?",
+        "mode": 0
+      },
+      "expectedText": "तिम्रो उद्देश्य के हो?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hardik shraddhanjali",
+        "mode": 0
+      },
+      "expectedText": "हार्दिक श्रद्धाञ्जली"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shrddanjali",
+        "mode": 0
+      },
+      "expectedText": "श्रद्धाञ्जली"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hajurbuwako shradha bholi ho.",
+        "mode": 0
+      },
+      "expectedText": "हजुरबुवाको श्राद्ध भोलि हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shraddhako phool chadhaye.",
+        "mode": 0
+      },
+      "expectedText": "श्रद्धाको फूल चढाए।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "samajik sanjalma photo halyo.",
+        "mode": 0
+      },
+      "expectedText": "सामाजिक सञ्जालमा photo हाल्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tapailai sancho chha?",
+        "mode": 0
+      },
+      "expectedText": "तपाईंलाई सन्चो छ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "panja",
+        "mode": 0
+      },
+      "expectedText": "पन्जा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pakka",
+        "mode": 0
+      },
+      "expectedText": "पक्का"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khutta",
+        "mode": 0
+      },
+      "expectedText": "खुट्टा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chappal",
+        "mode": 0
+      },
+      "expectedText": "चप्पल"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bachcha",
+        "mode": 0
+      },
+      "expectedText": "बच्चा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "baccha",
+        "mode": 0
+      },
+      "expectedText": "बच्चा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "satta",
+        "mode": 0
+      },
+      "expectedText": "सत्ता"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dhakka",
+        "mode": 0
+      },
+      "expectedText": "धक्का"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kachcha",
+        "mode": 0
+      },
+      "expectedText": "कच्चा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhutti",
+        "mode": 0
+      },
+      "expectedText": "छुट्टी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "adda",
+        "mode": 0
+      },
+      "expectedText": "अड्डा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "uttar",
+        "mode": 0
+      },
+      "expectedText": "उत्तर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mudda",
+        "mode": 0
+      },
+      "expectedText": "मुद्दा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "panna",
+        "mode": 0
+      },
+      "expectedText": "पन्ना"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "samma",
+        "mode": 0
+      },
+      "expectedText": "सम्म"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pachhillo",
+        "mode": 0
+      },
+      "expectedText": "पछिल्लो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ichchha",
+        "mode": 0
+      },
+      "expectedText": "इच्छा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "swachchha",
+        "mode": 0
+      },
+      "expectedText": "स्वच्छ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bacha",
+        "mode": 0
+      },
+      "expectedText": "बच्चा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khuta",
+        "mode": 0
+      },
+      "expectedText": "खुट्टा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "madat",
+        "mode": 0
+      },
+      "expectedText": "मद्दत"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dili",
+        "mode": 0
+      },
+      "expectedText": "दिल्ली"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "paka",
+        "mode": 0
+      },
+      "expectedText": "पाक"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhuti",
+        "mode": 0
+      },
+      "expectedText": "छुटी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "utar",
+        "mode": 0
+      },
+      "expectedText": "उतार"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pata",
+        "mode": 0
+      },
+      "expectedText": "पात"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "palla",
+        "mode": 0
+      },
+      "expectedText": "पाल"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shuddha",
+        "mode": 0
+      },
+      "expectedText": "शुद्ध"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yuddha",
+        "mode": 0
+      },
+      "expectedText": "युद्ध"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "siddhanta",
+        "mode": 0
+      },
+      "expectedText": "सिद्धान्त"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sudda",
+        "mode": 0
+      },
+      "expectedText": "शुद्ध"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yudda",
+        "mode": 0
+      },
+      "expectedText": "युद्ध"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "budda",
+        "mode": 0
+      },
+      "expectedText": "बुद्ध"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yudha",
+        "mode": 0
+      },
+      "expectedText": "युद्ध"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sudha",
+        "mode": 0
+      },
+      "expectedText": "सुधा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "budha",
+        "mode": 0
+      },
+      "expectedText": "बुढा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "udeshya",
+        "mode": 0
+      },
+      "expectedText": "उदेश्य"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shraddhanjali",
+        "mode": 0
+      },
+      "expectedText": "श्रद्धाञ्जली"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shradhanjali",
+        "mode": 0
+      },
+      "expectedText": "श्रद्धाञ्जली"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shraddanjali",
+        "mode": 0
+      },
+      "expectedText": "श्रद्धाञ्जली"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shraddha",
+        "mode": 0
+      },
+      "expectedText": "श्रद्धा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shradha",
+        "mode": 0
+      },
+      "expectedText": "श्राद्ध"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sanjal",
+        "mode": 0
+      },
+      "expectedText": "सञ्जाल"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "byanjan",
+        "mode": 0
+      },
+      "expectedText": "व्यञ्जन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "manch",
+        "mode": 0
+      },
+      "expectedText": "मञ्च"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "injin",
+        "mode": 0
+      },
+      "expectedText": "इन्जिन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sancho",
+        "mode": 0
+      },
+      "expectedText": "सन्चो"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "satta"
+      },
+      "includes": [
+        "सत्ता",
+        "सट्टा"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "palla"
+      },
+      "includes": [
+        "पल्ला"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "shraddhanjali"
+      },
+      "includes": [
+        "श्रद्धाञ्जलि"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "panja"
+      },
+      "includes": [
+        "पञ्जा"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "sancho"
+      },
+      "includes": [
+        "सञ्चो"
+      ]
+    }
+  ],
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2026-12-31",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2026-12-31 over the first draft of both languages (draft kept in the run scratch folder). English: the ambiguous link \"In other words\", the staged warning \"Take care with the shorter word\", \"less certain\" and the unsupported \"usual pronunciation\" were rewritten; an unsupported remark that the word also appears with a short i was cut to what the suggestions show; \"yearly\" was removed from the description of the rite. Nepali: the same pronunciation claim, short-i remark and warning were rewritten, and the awkward sentence about a single d was shortened. Examples, outputs, links and dates are unchanged. A later correction on the same day changed the flower example from ful (फुल) to phool (फूल), and reworded the satta and chhuti sentences in both languages. AI editorial pass, not human or expert review."
+  },
+  "en": {
+    "title": "Type double letters in Nepali: बच्चा, शुद्ध, श्रद्धाञ्जली | NepType",
+    "heading": "How to type double letters in Nepali: बच्चा, खुट्टा, शुद्ध and श्रद्धाञ्जली",
+    "description": "Type the doubled letter twice: bachcha gives बच्चा, khutta gives खुट्टा and shuddha gives शुद्ध. See which words need both letters, and why shradha gives श्राद्ध and not श्रद्धा.",
+    "sections": [
+      [
+        "Type the letter twice",
+        "In NepType, type the whole word in Roman letters and write the doubled consonant twice: pakka gives पक्का, khutta gives खुट्टा and chappal gives चप्पल. The pad joins the two letters, so you do not type a half letter or a halant. For च्च, chch and cch both work: bachcha and baccha give बच्चा.",
+        {
+          "examples": [
+            [
+              "sano bachcha bhuima khelirahechha.",
+              "सानो बच्चा भुइँमा खेलिरहेछ।"
+            ],
+            [
+              "mero khutta dukhyo.",
+              "मेरो खुट्टा दुख्यो।"
+            ],
+            [
+              "chappal kaha chha?",
+              "चप्पल कहाँ छ?"
+            ],
+            [
+              "ma bholi pakka aaunchhu.",
+              "म भोलि पक्का आउँछु।"
+            ]
+          ],
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
+            ]
+          ]
+        }
+      ],
+      [
+        "Double letters to try",
+        "Each of these came out right on the first try in our check. The Roman letters tt can stand for ट्ट or त्त, and dd for ड्ड or द्द, and the pad chooses from the word. satta gives सत्ता (power), and सट्टा is among the suggestions.",
+        {
+          "steps": [
+            "क्क and च्च: dhakka gives धक्का (a push), kachcha gives कच्चा (raw)",
+            "ट्ट and ड्ड: chhutti gives छुट्टी (holiday), adda gives अड्डा (office, station)",
+            "त्त and द्द: uttar gives उत्तर (answer, north), mudda gives मुद्दा (court case)",
+            "न्न, म्म and ल्ल: panna gives पन्ना (page), samma gives सम्म (until), pachhillo gives पछिल्लो (last)",
+            "च्छ, where च joins छ: ichchha gives इच्छा (wish), swachchha gives स्वच्छ (clean)"
+          ],
+          "examples": [
+            [
+              "dhokama dhakka dinuhos.",
+              "ढोकामा धक्का दिनुहोस्।"
+            ],
+            [
+              "uttar dinuhos.",
+              "उत्तर दिनुहोस्।"
+            ],
+            [
+              "pustakko pachhillo panna.",
+              "पुस्तकको पछिल्लो पन्ना।"
+            ],
+            [
+              "aamako ichchha",
+              "आमाको इच्छा"
+            ]
+          ],
+          "links": [
+            [
+              "Other joined letters, such as क्ष and स्त",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "When one letter is not enough",
+        "Some common words come out doubled even if you type the letter once: bacha gives बच्चा, khuta gives खुट्टा, madat gives मद्दत and dili gives दिल्ली. In others, one letter gives a different word. paka gives पाक, utar gives उतार and pata gives पात (leaf), so पत्ता लागेन (could not find out) turns into a sentence about a leaf. chhuti gives छुटी, which is not how छुट्टी (holiday) is spelled. Retype the word with both letters. A doubled spelling can miss too: palla gave पाल. Click that word and pick पल्ला from the suggestions.",
+        {
+          "examples": [
+            [
+              "bacha nidayo.",
+              "बच्चा निदायो।"
+            ],
+            [
+              "chhuti kahile ho?",
+              "छुटी कहिले हो?"
+            ],
+            [
+              "chhutti kahile ho?",
+              "छुट्टी कहिले हो?"
+            ],
+            [
+              "pata lagena.",
+              "पात लागेन।"
+            ],
+            [
+              "patta lagena.",
+              "पत्ता लागेन।"
+            ]
+          ],
+          "links": [
+            [
+              "How to choose a suggestion",
+              "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Type ddh for द्ध",
+        "द्ध is द joined to ध. Type ddh: shuddha gives शुद्ध, yuddha gives युद्ध and siddhanta gives सिद्धान्त. Schmidt’s dictionary gives sudda as the first pronunciation of शुद्ध, and typing it that way also works: sudda gives शुद्ध, yudda gives युद्ध and budda gives बुद्ध. With dh alone the result depends on the word: yudha gives युद्ध, but sudha gives the name सुधा and budha gives बुढा (old). उद्देश्य needs both letters as well: udeshya gave उदेश्य, a spelling that dictionary does not list.",
+        {
+          "examples": [
+            [
+              "shuddha ghiu kinnu.",
+              "शुद्ध घिउ किन्नु।"
+            ],
+            [
+              "sudha ghiu kinnu.",
+              "सुधा घिउ किन्नु।"
+            ],
+            [
+              "hami buddha jayantima gumba gayaun.",
+              "हामी बुद्ध जयन्तीमा गुम्बा गयौँ।"
+            ],
+            [
+              "timro uddeshya ke ho?",
+              "तिम्रो उद्देश्य के हो?"
+            ]
+          ],
+          "links": [
+            [
+              "Schmidt’s A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ],
+            [
+              "When to type ट, ठ, ड and ढ",
+              "/articles/type-nepali-ta-tha-da-dha-na-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "श्रद्धाञ्जली, श्रद्धा and श्राद्ध",
+        "shraddhanjali gives श्रद्धाञ्जली (a tribute to someone who has died). The shorter spellings shradhanjali, shraddanjali and shrddanjali give it too. श्रद्धाञ्जलि, with a short ि at the end, is among the suggestions. For the shorter word, type both d’s: shraddha gives श्रद्धा (reverence), while shradha gives श्राद्ध, a rite for the dead. Check which one you have before you send a condolence message.",
+        {
+          "examples": [
+            [
+              "hardik shraddhanjali",
+              "हार्दिक श्रद्धाञ्जली"
+            ],
+            [
+              "shrddanjali",
+              "श्रद्धाञ्जली"
+            ],
+            [
+              "hajurbuwako shradha bholi ho.",
+              "हजुरबुवाको श्राद्ध भोलि हो।"
+            ],
+            [
+              "shraddhako phool chadhaye.",
+              "श्रद्धाको फूल चढाए।"
+            ]
+          ]
+        }
+      ],
+      [
+        "ञ्ज or न्ज, ञ्च or न्च",
+        "Type nj and nch, and the pad picks the first letter from the word. sanjal gives सञ्जाल, byanjan gives व्यञ्जन and manch gives मञ्च, all with ञ. panja gives पन्जा, injin gives इन्जिन and sancho gives सन्चो, with न. Schmidt’s dictionary also lists पन्जा and सन्चो with न. If your school or office writes पञ्जा or सञ्चो, click the word and pick that spelling.",
+        {
+          "examples": [
+            [
+              "samajik sanjalma photo halyo.",
+              "सामाजिक सञ्जालमा photo हाल्यो।"
+            ],
+            [
+              "tapailai sancho chha?",
+              "तपाईंलाई सन्चो छ?"
+            ],
+            [
+              "panja",
+              "पन्जा"
+            ]
+          ]
+        }
+      ],
+      [
+        "Where these results come from",
+        "These results are from the typing pad on this website, checked on December 31, 2026. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there.",
+        {
+          "links": [
+            [
+              "Type श, ष and स in words",
+              "/articles/type-nepali-sha-sa-letters-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "बच्चा, शुद्ध, श्रद्धाञ्जली रोमनबाट कसरी लेख्ने? | NepType",
+    "heading": "बच्चा, खुट्टा, शुद्ध र श्रद्धाञ्जली रोमनबाट कसरी लेख्ने?",
+    "description": "दोहोरो अक्षर रोमनमा पनि दुई पटक लेख्नुहोस्: bachcha बाट बच्चा, khutta बाट खुट्टा र shuddha बाट शुद्ध आउँछ। एउटै अक्षरले कहाँ पुग्दैन र shradha लेख्दा किन श्राद्ध आउँछ, हेर्नुहोस्।",
+    "sections": [
+      [
+        "दोहोरिने अक्षर दुई पटक लेख्नुहोस्",
+        "NepType मा पूरा शब्द रोमनमा लेख्नुहोस् र दोहोरिने अक्षर दुई पटक राख्नुहोस्: pakka बाट पक्का, khutta बाट खुट्टा र chappal बाट चप्पल आउँछ। अक्षर प्याडले नै जोड्छ, त्यसैले आधा अक्षर वा हलन्त छुट्टै लेख्नु पर्दैन। च्च का लागि chch वा cch लेख्नुहोस्: bachcha र baccha दुवैबाट बच्चा आउँछ।",
+        {
+          "examples": [
+            [
+              "sano bachcha bhuima khelirahechha.",
+              "सानो बच्चा भुइँमा खेलिरहेछ।"
+            ],
+            [
+              "mero khutta dukhyo.",
+              "मेरो खुट्टा दुख्यो।"
+            ],
+            [
+              "chappal kaha chha?",
+              "चप्पल कहाँ छ?"
+            ],
+            [
+              "ma bholi pakka aaunchhu.",
+              "म भोलि पक्का आउँछु।"
+            ]
+          ],
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
+            ]
+          ]
+        }
+      ],
+      [
+        "दोहोरो अक्षर भएका केही शब्द",
+        "तलका सबै शब्द हाम्रो जाँचमा पहिलो पटकमै ठीक आए। रोमनको tt बाट ट्ट वा त्त, र dd बाट ड्ड वा द्द बन्न सक्छ। कुन राख्ने भन्ने प्याडले शब्द हेरेर छान्छ। satta लेख्दा सत्ता आउँछ, सट्टा सुझावमा भेटिन्छ।",
+        {
+          "steps": [
+            "क्क र च्च: dhakka लेख्दा धक्का, kachcha लेख्दा कच्चा",
+            "ट्ट र ड्ड: chhutti लेख्दा छुट्टी, adda लेख्दा अड्डा",
+            "त्त र द्द: uttar लेख्दा उत्तर, mudda लेख्दा मुद्दा",
+            "न्न, म्म र ल्ल: panna लेख्दा पन्ना, samma लेख्दा सम्म, pachhillo लेख्दा पछिल्लो",
+            "च्छ (च र छ जोडिएको): ichchha लेख्दा इच्छा, swachchha लेख्दा स्वच्छ"
+          ],
+          "examples": [
+            [
+              "dhokama dhakka dinuhos.",
+              "ढोकामा धक्का दिनुहोस्।"
+            ],
+            [
+              "uttar dinuhos.",
+              "उत्तर दिनुहोस्।"
+            ],
+            [
+              "pustakko pachhillo panna.",
+              "पुस्तकको पछिल्लो पन्ना।"
+            ],
+            [
+              "aamako ichchha",
+              "आमाको इच्छा"
+            ]
+          ],
+          "links": [
+            [
+              "क्ष, स्त जस्ता अरू संयुक्त अक्षर",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "एउटै अक्षरले नपुग्ने शब्द",
+        "केही प्रचलित शब्दमा अक्षर एक पटक लेखे पनि दोहोरो नै आउँछ: bacha बाट बच्चा, khuta बाट खुट्टा, madat बाट मद्दत र dili बाट दिल्ली। अरू शब्दमा भने अर्कै शब्द बन्छ। paka बाट पाक, utar बाट उतार र pata बाट पात आउँछ। पत्ता लागेन भन्न खोज्दा पात लागेन भइदिन्छ। chhuti लेख्दा छुटी आउँछ, तर बिदा जनाउने शब्दको हिज्जे छुट्टी हो। यस्तो बेला दुवै अक्षर राखेर शब्द फेरि लेख्नुहोस्। दुई पटक लेख्दा पनि कहिलेकाहीँ मिल्दैन: palla लेख्दा पाल आयो। त्यो शब्दमा थिचेर सुझावबाट पल्ला छान्नुहोस्।",
+        {
+          "examples": [
+            [
+              "bacha nidayo.",
+              "बच्चा निदायो।"
+            ],
+            [
+              "chhuti kahile ho?",
+              "छुटी कहिले हो?"
+            ],
+            [
+              "chhutti kahile ho?",
+              "छुट्टी कहिले हो?"
+            ],
+            [
+              "pata lagena.",
+              "पात लागेन।"
+            ],
+            [
+              "patta lagena.",
+              "पत्ता लागेन।"
+            ]
+          ],
+          "links": [
+            [
+              "सुझाव कसरी छान्ने",
+              "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "द्ध का लागि ddh लेख्नुहोस्",
+        "द्ध मा द र ध जोडिएका हुन्छन्। रोमनमा ddh लेख्नुहोस्: shuddha बाट शुद्ध, yuddha बाट युद्ध र siddhanta बाट सिद्धान्त आउँछ। श्मिटको शब्दकोशमा शुद्ध को पहिलो उच्चारण sudda दिइएको छ। त्यसरी लेख्दा पनि हुन्छ: sudda बाट शुद्ध, yudda बाट युद्ध र budda बाट बुद्ध आउँछ। dh मात्र लेख्दा भने शब्दपिच्छे फरक पर्छ। yudha बाट युद्ध आउँछ, तर sudha बाट सुधा नाम र budha बाट बुढा आउँछ। उद्देश्य मा पनि दुवै d चाहिन्छ। udeshya लेख्दा उदेश्य आयो, जुन हिज्जे त्यो शब्दकोशमा छैन।",
+        {
+          "examples": [
+            [
+              "shuddha ghiu kinnu.",
+              "शुद्ध घिउ किन्नु।"
+            ],
+            [
+              "sudha ghiu kinnu.",
+              "सुधा घिउ किन्नु।"
+            ],
+            [
+              "hami buddha jayantima gumba gayaun.",
+              "हामी बुद्ध जयन्तीमा गुम्बा गयौँ।"
+            ],
+            [
+              "timro uddeshya ke ho?",
+              "तिम्रो उद्देश्य के हो?"
+            ]
+          ],
+          "links": [
+            [
+              "श्मिटको A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ],
+            [
+              "ट, ठ, ड र ढ भएका शब्द लेख्ने तरिका",
+              "/articles/type-nepali-ta-tha-da-dha-na-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "श्रद्धाञ्जली, श्रद्धा र श्राद्ध",
+        "shraddhanjali लेख्दा श्रद्धाञ्जली आउँछ। छोटो गरी shradhanjali, shraddanjali वा shrddanjali लेख्दा पनि त्यही आउँछ। अन्त्यमा ह्रस्व ि भएको श्रद्धाञ्जलि सुझावमा भेटिन्छ। श्रद्धा लेख्न भने दुवै d राख्नुहोस्: shraddha बाट श्रद्धा आउँछ, shradha बाट श्राद्ध। समवेदनाको सन्देश पठाउनुअघि कुन शब्द आएको छ हेर्नुहोस्।",
+        {
+          "examples": [
+            [
+              "hardik shraddhanjali",
+              "हार्दिक श्रद्धाञ्जली"
+            ],
+            [
+              "shrddanjali",
+              "श्रद्धाञ्जली"
+            ],
+            [
+              "hajurbuwako shradha bholi ho.",
+              "हजुरबुवाको श्राद्ध भोलि हो।"
+            ],
+            [
+              "shraddhako phool chadhaye.",
+              "श्रद्धाको फूल चढाए।"
+            ]
+          ]
+        }
+      ],
+      [
+        "ञ्ज कि न्ज, ञ्च कि न्च?",
+        "रोमनमा nj र nch लेख्नुहोस्, ञ वा न प्याडले शब्द हेरेर राख्छ। sanjal बाट सञ्जाल, byanjan बाट व्यञ्जन र manch बाट मञ्च आउँछ, तीनैमा ञ छ। panja बाट पन्जा, injin बाट इन्जिन र sancho बाट सन्चो आउँछ, यिनमा न छ। श्मिटको शब्दकोशमा पनि पन्जा र सन्चो न राखेरै लेखिएका छन्। तपाईंको विद्यालय वा कार्यालयमा पञ्जा वा सञ्चो लेखिन्छ भने शब्दमा थिचेर त्यही हिज्जे छान्नुहोस्।",
+        {
+          "examples": [
+            [
+              "samajik sanjalma photo halyo.",
+              "सामाजिक सञ्जालमा photo हाल्यो।"
+            ],
+            [
+              "tapailai sancho chha?",
+              "तपाईंलाई सन्चो छ?"
+            ],
+            [
+              "panja",
+              "पन्जा"
+            ]
+          ]
+        }
+      ],
+      [
+        "यी नतिजा कहाँका हुन्",
+        "यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर ३१ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ।",
+        {
+          "links": [
+            [
+              "श, ष र स भएका शब्द लेख्ने तरिका",
+              "/articles/type-nepali-sha-sa-letters-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  }
+}

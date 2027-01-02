@@ -134,7 +134,19 @@ import UIKit
         check("undo_swipe_wrote", swiped == "abc hello "); press("Choose help"); wait(0.3); same("swipe_choice_text", "abc help ")
         write("a"); press("Space"); wait(); tap("Undo"); same("after_swipe", "abc help ")
         tap("Undo"); same("swipe_choice", swiped); tap("Undo"); same("swipe", "abc ")
-        keyboard.testSwipeOverride = nil; keyboard.testAutocorrection = nil
+        keyboard.testSwipeOverride = nil
+        // The word being typed and the one swiped after it are two steps, and another choice is one.
+        clear(mode: "Nepali + EN"); wait(0.2); write("ma"); glide("ghar"); let both = Date().addingTimeInterval(3)
+        while keyboard.testSwipedWord == nil, Date() < both { wait() }
+        let nepali = now; check("undo_nepali_swipe_wrote", nepali.hasPrefix("म ") && nepali.count > 3)
+        if let other = keyboard.testSwipeChoices.dropFirst().first?.text {
+            press("Choose \(other)"); wait(0.3); same("nepali_swipe_choice_text", "म \(other) ")
+            // Undo shows once the swipe's choices are gone.
+            write("ma"); press("Space"); wait(); tap("Undo"); same("after_nepali_swipe", "म \(other) ")
+            tap("Undo"); same("nepali_swipe_choice", nepali)
+        } else { check("undo_nepali_swipe_has_choices", false) }
+        tap("Undo"); same("nepali_swipe", "म "); tap("Undo"); same("word_before_swipe", ""); tap("Redo"); tap("Redo"); same("redo_nepali_swipe", nepali)
+        keyboard.testAutocorrection = nil
         clear(mode: "Nepali + EN"); words("ma"); write("kukur"); wait(0.2); press("Replace with emoji 🐶"); write("ma"); press("Space"); wait()
         same("emoji_text", "म 🐶 म "); tap("Undo"); tap("Undo"); same("emoji_is_one_step", "म "); tap("Redo"); same("emoji_redo", "म 🐶 ")
     }

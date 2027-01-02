@@ -11,6 +11,7 @@ set_target_properties(NepTypeEngine PROPERTIES IMPORTED_LOCATION "${ENGINE_DIR}/
 add_library(neptype_jni SHARED "${REPO_ROOT}/shared/cpp/neptype_jni.cpp")
 target_compile_features(neptype_jni PRIVATE cxx_std_17)
 target_link_libraries(neptype_jni PRIVATE NepTypeEngine)
+target_link_options(neptype_jni PRIVATE "-Wl,-z,max-page-size=16384")
 
 # Voice typing. Only the builds that have it ask for this (see app/build.gradle).
 if(NEPTYPE_VOICE)

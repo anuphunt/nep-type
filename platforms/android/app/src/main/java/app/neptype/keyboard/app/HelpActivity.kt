@@ -150,6 +150,10 @@ class HelpActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = rounded(theme.surface, dpf(9f), dp(1), theme.line)
             clipToOutline = true
+            addView(feedbackRow(R.drawable.ic_keyboard, "Shortcuts", null, R.drawable.ic_chevron_right) {
+                startActivity(Intent(context, ShortcutsActivity::class.java))
+            })
+            addView(hairline())
             addView(feedbackRow(R.drawable.ic_book, "My words", null, R.drawable.ic_chevron_right) {
                 startActivity(Intent(context, MyWordsActivity::class.java))
             })

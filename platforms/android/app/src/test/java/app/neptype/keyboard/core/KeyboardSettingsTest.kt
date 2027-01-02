@@ -13,7 +13,11 @@ class KeyboardSettingsTest {
         val loader = javaClass.classLoader
         lateinit var editor: SharedPreferences.Editor
         editor = Proxy.newProxyInstance(loader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
-            if (method.name.startsWith("put")) { values[args[0] as String] = args[1]; editor } else null
+            when {
+                method.name.startsWith("put") -> { values[args[0] as String] = args[1]; editor }
+                method.name == "remove" -> { values.remove(args[0]); editor }
+                else -> null
+            }
         } as SharedPreferences.Editor
         return Proxy.newProxyInstance(loader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
             when {
@@ -22,6 +26,21 @@ class KeyboardSettingsTest {
                 else -> values[args[0] as String] ?: args[1]
             }
         } as SharedPreferences
+    }
+
+    @Test
+    fun oneHandedAbsentOrUnknownReadsOffAndOffRemovesIt() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertEquals(OneHanded.OFF, KeyboardSettings.oneHanded(prefs))
+        KeyboardSettings.setOneHanded(prefs, OneHanded.LEFT)
+        assertEquals(mapOf<String, Any?>("neptype.keyboard.oneHanded" to "left"), stored)
+        KeyboardSettings.setOneHanded(prefs, OneHanded.RIGHT)
+        assertEquals(OneHanded.RIGHT, KeyboardSettings.oneHanded(prefs))
+        KeyboardSettings.setOneHanded(prefs, OneHanded.OFF)
+        assertTrue(stored.isEmpty())
+        stored[KeyboardSettings.ONE_HANDED] = "middle"
+        assertEquals(OneHanded.OFF, KeyboardSettings.oneHanded(prefs))
     }
 
     @Test
@@ -45,6 +64,11 @@ class KeyboardSettingsTest {
         assertTrue(KeyboardSettings.swipeTyping(prefs))
         assertEquals(true, stored[KeyboardSettings.SWIPE_TYPING])
     }
+
+    /** Turned off when only English could be swiped, it stays off for the Nepali modes. */
+    @Test
+    fun swipeTypingSavedOffStaysOff() =
+        assertFalse(KeyboardSettings.swipeTyping(memoryPreferences(mutableMapOf("neptype.keyboard.swipeTyping" to false))))
 
     @Test
     fun spaceBeforePurnabiramAbsentKeyReadsOffAndPersists() {
