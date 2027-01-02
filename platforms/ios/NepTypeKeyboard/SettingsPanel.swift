@@ -14,6 +14,7 @@ final class SettingsPanel: UIView {
     var onPurnabiramSpace: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
     var onSwipeTyping: (Bool) -> Void = { _ in }
+    var onNumberRow: (Bool) -> Void = { _ in }
     var onShowLowercaseKeys: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
@@ -46,7 +47,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any. Without `oneHanded` its row is not shown.
-    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true, oneHanded: OneHanded? = nil) {
+    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, numberRow: Bool = true, showLowercaseKeys: Bool = true, oneHanded: OneHanded? = nil) {
         self.mode = mode
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -72,6 +73,8 @@ final class SettingsPanel: UIView {
         content.addArrangedSubview(autoCorrectRow(autoCorrectEnglish))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(swipeTypingRow(swipeTyping))
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(numberRowToggle(numberRow))
         // iPads get neither row: iOS plays no keyboard haptics there, and the popup is phone-only.
         if haptics != .unavailable {
             content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
@@ -353,6 +356,13 @@ final class SettingsPanel: UIView {
     private func swipeTypingRow(_ on: Bool) -> UIView {
         toggleRow("Swipe typing", isOn: on, identifier: "keyboard-swipe-typing") { [weak self] on, _ in
             self?.onSwipeTyping(on)
+        }
+    }
+
+    /// Digit keys above the letters, on by default.
+    private func numberRowToggle(_ on: Bool) -> UIView {
+        toggleRow("Number row", isOn: on, identifier: "keyboard-number-row") { [weak self] on, _ in
+            self?.onNumberRow(on)
         }
     }
 

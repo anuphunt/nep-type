@@ -113,6 +113,8 @@ final class KeyboardViewController: UIInputViewController {
     var testAutoCapitalization: UITextAutocapitalizationType?
     var testAutocorrection: UITextAutocorrectionType?
     var testHasComposition: Bool { session.isComposing }
+    /// The height the keyboard asks iOS for, including the number row when it is on.
+    var testPreferredHeight: CGFloat { preferredHeight?.constant ?? keyLayout.height }
     /// Test hosts make each background conversion take this long, as on a slow phone.
     var testConversionDelay: TimeInterval = 0
     var testConverting: Bool { !pendingLetters.isEmpty }
@@ -376,6 +378,11 @@ final class KeyboardViewController: UIInputViewController {
     /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
+    /// Digit keys above the letters. Absent reads on.
+    static let numberRowKey = "neptype.keyboard.numberRow"
+    static var savedNumberRow: Bool {
+        (UserDefaults.standard.object(forKey: numberRowKey) as? Bool) ?? true
+    }
     /// The saved choice, or the engine's default for `language`.
     /// Only All Nepali types ०–९: Nepali + EN keeps 0–9 whatever the switch says.
     static func nepaliDigits(_ language: TypingLanguage) -> Bool {
@@ -875,6 +882,9 @@ final class KeyboardViewController: UIInputViewController {
     private let fullWidthButton = UIButton(type: .custom)
     private var keysHidden = false
     private var pages: [Page: [[NativeKeyButton]]] = [:]
+    /// Built once; shown above the letters only while the setting is on.
+    private var numberRowButtons: [NativeKeyButton] = []
+    private var shownNumberRow: Bool?
     private var bottomRow: [NativeKeyButton] = []
     private var bottomRowHasGlobe: Bool?
     private(set) lazy var voice = testVoice ?? VoiceKeyboard(app: VoiceAppPort())
@@ -938,6 +948,9 @@ final class KeyboardViewController: UIInputViewController {
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         showLowercaseKeys = Self.savedShowLowercaseKeys
         oneHanded = .saved()
+        applyKeyboardHeight()
+        shownPage = nil
+        shownNumberRow = nil
         placeKeys()
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
@@ -980,11 +993,29 @@ final class KeyboardViewController: UIInputViewController {
         return .portrait(screen: screen, iOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     }
     private func use(_ layout: KeyLayout) {
-        guard keyLayout != layout else { return }
-        keyLayout = layout
-        preferredHeight.constant = layout.height
-        barHeight.constant = layout.bar
-        grid.keyLayout = layout
+        let height = layout.height(showingNumberRow: numberRowEnabled)
+        if keyLayout != layout {
+            keyLayout = layout
+            barHeight.constant = layout.bar
+            grid.keyLayout = layout
+        }
+        if preferredHeight.constant != height { preferredHeight.constant = height }
+    }
+    /// The setting is on and this screen has room. Phone landscape hides the row, as on Android.
+    private var numberRowEnabled: Bool {
+        guard Self.savedNumberRow else { return false }
+        if UIDevice.current.userInterfaceIdiom != .phone { return true }
+        let width = view.bounds.width
+        if width > 600 { return false }
+        let screen = screenSize
+        if width > min(screen.width, screen.height) + 1 { return false }
+        return true
+    }
+    /// The letters page shows the number row.
+    private var showsNumberRow: Bool { numberRowEnabled && page == .letters }
+    private func applyKeyboardHeight() {
+        guard viewsReady else { return }
+        use(currentLayout(width: view.bounds.width))
     }
     private var screenSize: CGSize { testScreen ?? UIScreen.main.bounds.size }
 
@@ -1437,6 +1468,11 @@ final class KeyboardViewController: UIInputViewController {
             .symbols: buildRows(.symbols, ["1234567890", "-/:;()$&@\"", ".,?!'"]),
             .moreSymbols: buildRows(.moreSymbols, ["[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"])
         ]
+        numberRowButtons = "1234567890".map { character in
+            let button = key(String(character), label: String(character), kind: .character, action: #selector(typeKey(_:)))
+            button.titleLabel?.font = .systemFont(ofSize: 20)
+            return button
+        }
         numbersButton = key("123", label: "Numbers and symbols", kind: .immediate, action: #selector(toggleSymbols(_:)))
         numbersButton.titleLabel?.font = .systemFont(ofSize: 18)
         emojiButton = key("", label: "Emoji", kind: .command, action: #selector(showEmoji(_:)))
@@ -1594,14 +1630,15 @@ final class KeyboardViewController: UIInputViewController {
             && !typesDirectly && convertedSession.tail == 0 && !replacingWord
             && !selectionActive && editor.documentIdentifier != nil && englishSuggestionsEnabled
         warmSwipeLayout()
-        if page == .symbols, directPage == nil {
+        if !digitButtons.isEmpty {
             let digits = Array(activeDigitKeys())
             // Held, a digit key types the same digit in the other script. English typing and
             // fields that must stay 0–9 offer none.
-            let offersOtherScript = !literal && session.language != .english
+            let offersOtherScript = !literal && (session.language != .english || typesDirectly)
             // The row reads 1 2 … 9 0, as on the system keyboard.
             for (index, button) in digitButtons.enumerated() {
                 let digit = String(digits[Self.digit(atKey: index)])
+                if typesDirectly { button.directText = digit }
                 offerHeldDigit(offersOtherScript ? Self.otherScriptDigit(digit) : nil, on: button)
                 guard button.currentTitle != digit else { continue }
                 button.setTitle(digit, for: .normal)
@@ -1890,9 +1927,11 @@ final class KeyboardViewController: UIInputViewController {
             numbersButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: side, bottom: 0, right: side)
             numbersButton.accessibilityLabel = letters ? "Numbers and symbols" : "Letters"
         }
-        guard shownPage != page || shownDirectPage != direct, let rows = keyRows(for: direct) else { return }
+        guard shownPage != page || shownDirectPage != direct || shownNumberRow != showsNumberRow, var rows = keyRows(for: direct) else { return }
         shownPage = page
         shownDirectPage = direct
+        shownNumberRow = showsNumberRow
+        if showsNumberRow { rows = [numberRowButtons] + rows }
         let hasDirectStop = typesDirectly
         var bottom = bottomRow
         if hasDirectStop {
@@ -1907,12 +1946,12 @@ final class KeyboardViewController: UIInputViewController {
 
     private func keyRows(for direct: NepaliKeyLayout.Layer?) -> [[NativeKeyButton]]? {
         guard let direct else { return pages[page] }
-        if let cached = directRows[direct] { return cached }
+        if shownNumberRow == showsNumberRow, let cached = directRows[direct] { return cached }
         let rows = buildRows(page, NepaliKeyLayout.rows(for: direct), direct: true)
         for (row, buttons) in rows.enumerated() {
             let letters = buttons.filter { $0.directText != nil }
             for (column, button) in letters.enumerated() {
-                let values = NepaliKeyLayout.alternates(for: direct, row: row, column: column)
+                let values = NepaliKeyLayout.alternates(for: direct, row: row, column: column, numberRowShown: showsNumberRow)
                 guard !values.isEmpty else { continue }
                 button.directAlternates = values
                 button.accessibilityHint = "Hold for alternate characters."
@@ -2059,7 +2098,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
-                                  swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys,
+                                  swipeTyping: Self.savedSwipeTyping, numberRow: Self.savedNumberRow, showLowercaseKeys: Self.savedShowLowercaseKeys,
                                   oneHanded: UIDevice.current.userInterfaceIdiom == .phone && OneHanded.fits(screen: screenSize) ? oneHanded : nil)
         // Back to the keys right away, as with a mode, so the person sees where they are now.
         panel.onOneHanded = { [weak self] in self?.setOneHanded($0); self?.hideSettings() }
@@ -2099,6 +2138,15 @@ final class KeyboardViewController: UIInputViewController {
             UserDefaults.standard.set(on, forKey: Self.autoCorrectEnglishKey)
             self?.reconcileOwnedState()
             self?.updateKeyboard()
+        }
+        panel.onNumberRow = { [weak self] on in
+            UserDefaults.standard.set(on, forKey: Self.numberRowKey)
+            guard let self else { return }
+            self.directRows.removeAll()
+            self.shownPage = nil
+            self.shownNumberRow = nil
+            self.applyKeyboardHeight()
+            self.updateKeyboard()
         }
         panel.onSwipeTyping = { [weak self] on in
             UserDefaults.standard.set(on, forKey: Self.swipeTypingKey)
@@ -3960,6 +4008,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func typeKey(_ sender: NativeKeyButton) {
+        if numberRowButtons.contains(where: { $0 === sender }) {
+            guard showsNumberRow, sender.superview === grid else { return }
+            if typesDirectly {
+                type(sender.directText ?? sender.currentTitle ?? "")
+                return
+            }
+            if let index = numberRowButtons.firstIndex(where: { $0 === sender }).map({ Self.digit(atKey: $0) }) {
+                type(String(index), digitIndex: index)
+            }
+            return
+        }
         if sender.directText != nil {
             guard directPage != nil, shownDirectPage == directPage, sender.superview === grid else { return }
         } else if directPage != nil {
@@ -4011,14 +4070,21 @@ final class KeyboardViewController: UIInputViewController {
     /// the engine keeps one script for the digits of a word.
     @discardableResult
     private func typeHeldDigit(_ value: String, from key: NativeKeyButton) -> Bool {
-        guard directPage == nil, digitButtons.contains(where: { $0 === key }), key.directAlternates.contains(value),
-              !literalField, session.language != .english else { return false }
+        guard digitButtons.contains(where: { $0 === key }), key.directAlternates.contains(value),
+              !literalField, session.language != .english || typesDirectly else { return false }
+        if typesDirectly {
+            type(value)
+            return true
+        }
+        guard directPage == nil else { return false }
         type(value, asWritten: true)
         return true
     }
 
-    /// The digit keys on the symbols page, in their order on screen: 1 2 … 9 0.
+    /// The digit keys on screen: the number row on the letters page, or the symbols-page row.
+    /// Order is 1 2 … 9 0.
     private var digitButtons: ArraySlice<NativeKeyButton> {
+        if showsNumberRow { return numberRowButtons.prefix(10) }
         guard page == .symbols, directPage == nil else { return [] }
         return pages[.symbols]?.first?.prefix(10) ?? []
     }
@@ -4026,6 +4092,7 @@ final class KeyboardViewController: UIInputViewController {
     static func digit(atKey position: Int) -> Int { (position + 1) % 10 }
     /// What the digit keys type here: 0–9 in literal fields, English or with the setting off.
     private func activeDigitKeys() -> String {
+        if typesDirectly { return "०१२३४५६७८९" }
         guard !literalField, Self.nepaliDigits(session.language) else { return "0123456789" }
         let before = String((editor.contextBefore ?? "").suffix(129))
         return session.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
@@ -4126,7 +4193,17 @@ final class KeyboardViewController: UIInputViewController {
                 updateKeyboard()
                 return
             }
-            if state == .intact { edit { editor.unmarkText() } }
+            if state == .intact {
+                // Commit the marked word and the literal together. A separate
+                // insertion after unmarkText can replace the still-marked word
+                // on the real UIKit proxy.
+                commitEnglishComposition(boundary: value)
+                if shift != .locked { shift = .automatic }
+                lastShiftTap = 0
+                updateKeyboard()
+                return
+            }
+            if state == .lost { edit { editor.unmarkText() } }
             clearEnglishComposition()
         }
         insertLiteralCharacter(value)
@@ -5115,7 +5192,7 @@ private final class KeyGridView: UIView {
                 if hasDirectStop { place(buttons[buttons.count - 2], spaceEnd - small, small) }
                 let stopWidth = hasDirectStop ? small + gap : 0
                 place(buttons[buttons.count - trailing], spaceStart, spaceEnd - stopWidth - spaceStart)
-            case 2 where resolvesReplacedKeys:
+            case rows.count - 2 where resolvesReplacedKeys:
                 // Like Gboard, the shorter third row reserves wider edge controls.
                 let middle = buttons.dropFirst().dropLast()
                 let middleWidth = width * min(0.78, CGFloat(middle.count) * 0.086)
@@ -5127,7 +5204,7 @@ private final class KeyGridView: UIView {
                 for (offset, button) in middle.enumerated() {
                     place(button, middleStart + CGFloat(offset) * (each + gap), each)
                 }
-            case 2:
+            case rows.count - 2:
                 let function = keyWidth * 1.35
                 place(first, 0, function)
                 place(last, width - function, function)
@@ -5136,8 +5213,11 @@ private final class KeyGridView: UIView {
                 let each = (total - CGFloat(middle.count - 1) * gap) / CGFloat(max(1, middle.count))
                 for (offset, button) in middle.enumerated() { place(button, (width - total) / 2 + CGFloat(offset) * (each + gap), each) }
             default:
-                let total = CGFloat(buttons.count) * keyWidth + CGFloat(buttons.count - 1) * gap
-                for (offset, button) in buttons.enumerated() { place(button, (width - total) / 2 + CGFloat(offset) * (keyWidth + gap), keyWidth) }
+                // Traditional letters use 11 columns; a 10-key number row still spans the width.
+                let rowWidth = buttons.count == 10 && columns == 11
+                    ? max(1, (width - 9 * gap) / 10) : keyWidth
+                let total = CGFloat(buttons.count) * rowWidth + CGFloat(buttons.count - 1) * gap
+                for (offset, button) in buttons.enumerated() { place(button, (width - total) / 2 + CGFloat(offset) * (rowWidth + gap), rowWidth) }
             }
         }
     }

@@ -250,7 +250,7 @@ import UIKit
     private func remembered(_ appear: () -> Void) {
         choose(.left)
         let second = KeyboardViewController(); second.testEditor = keyboard.testEditor; second.testLiteralField = false; second.testScreen = phone
-        second.view.frame = CGRect(x: 0, y: 0, width: 393, height: 253); second.view.layoutIfNeeded(); second.view.setNeedsLayout(); second.view.layoutIfNeeded()
+        second.view.frame = CGRect(x: 0, y: 0, width: 393, height: second.testPreferredHeight); second.view.layoutIfNeeded(); second.view.setNeedsLayout(); second.view.layoutIfNeeded()
         let keys = descendants(second.view).first { type(of: $0) == type(of: grid) }!
         check("one_handed_second_keyboard", keys.frame.minX == 0 && keys.frame.width == 320)
         defaults.set("right", forKey: OneHanded.key); appear()
