@@ -955,7 +955,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let root = controller.view!
         let mode = descendants(controller.view).first { $0.accessibilityIdentifier == "language-switch" } as! UISegmentedControl
         let original = root.frame
-        for (width, height) in [(320, 667), (393, 812), (430, 874), (700, 430)] {
+        for (width, height) in [(320, 667), (375, 667), (393, 812), (430, 874), (440, 956), (700, 430)] {
             for inset in [CGFloat(0), CGFloat(300)] {
                 root.frame = CGRect(x: 0, y: 0, width: width, height: height)
                 controller.additionalSafeAreaInsets.bottom = inset
@@ -980,6 +980,14 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 checks["workspace_above_suggestions_" + tag] = workspaceFrame.maxY <= dockFrame.minY + 1
                 let documentFrame = document.convert(document.bounds, to: outer)
                 checks["entire_document_reachable_" + tag] = documentFrame.minY >= -1 && documentFrame.maxY <= outer.contentSize.height + 1
+                // Nothing in the toolbar is squeezed: the appearance switch is whole and the name, where shown, is not cut.
+                let toolbar = all.first { $0.accessibilityIdentifier == "typing-toolbar" }!
+                let toggle = all.first { $0.accessibilityIdentifier == "appearance-switch" }!
+                let name = descendants(toolbar).first { ($0 as? UILabel)?.text == "NepType" }!
+                let toolbarFrame = toolbar.convert(toolbar.bounds, to: root)
+                checks["toolbar_fits_" + tag] = toggle.bounds.width >= toggle.intrinsicContentSize.width
+                    && name.superview!.isHidden == false && (name.isHidden || name.bounds.width >= name.intrinsicContentSize.width - 0.5)
+                    && name.isHidden == (width < 430) && toolbarFrame.minX >= 15.5 && toolbarFrame.maxX <= CGFloat(width) - 15.5
                 let copy = button("copy-output")!, clear = button("clear")!, share = button("share-output")!
                 // Copy sits in a share+copy group inside the output header, so compare in root coordinates:
                 // copy and clear share a right edge, and each is vertically centred in its panel header.

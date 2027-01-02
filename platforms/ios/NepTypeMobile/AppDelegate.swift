@@ -254,7 +254,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let initialDark = pref == .dark || (pref == .system && traitCollection.userInterfaceStyle == .dark)
         appearanceSwitch = FlagSwitchControl(preference: pref, dark: initialDark, onToggle: { [weak self] in self?.toggleAppearance() })
         appearanceSwitch.accessibilityIdentifier = "appearance-switch"
-        let toolbar = row([brand, UIView(), mode, appearanceSwitch, help], spacing: 8)
+        let gap = UIView()
+        let toolbar = row([brand, gap, mode, appearanceSwitch, help], spacing: 8)
+        toolbar.setCustomSpacing(0, after: gap)
         toolbar.accessibilityIdentifier = "typing-toolbar"
         toolbar.heightAnchor.constraint(equalToConstant: 44).isActive = true
         toolbar.translatesAutoresizingMaskIntoConstraints = false
@@ -412,7 +414,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
             toolbar.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            toolbar.widthAnchor.constraint(lessThanOrEqualToConstant: 392), toolbarWidth,
+            toolbar.widthAnchor.constraint(lessThanOrEqualToConstant: 400), toolbarWidth,
             toolbar.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             toolbar.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             // UIKit moves this edge with the software keyboard, including
