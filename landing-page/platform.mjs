@@ -1,5 +1,6 @@
 // Without a country code, Apple opens the visitor's own storefront.
 export const iosAppUrl = 'https://apps.apple.com/app/id6829130224';
+export const androidAppUrl = 'https://play.google.com/store/apps/details?id=app.neptype';
 
 // Best-effort presentation only. Every platform remains available on /download/.
 export function detectPlatform(device = {}) {
@@ -30,27 +31,32 @@ export function downloadAction(platform, locale, releases) {
     href: iosAppUrl, label: ne ? 'App Store मा हेर्नुहोस्' : 'Get on the App Store',
     event: 'neptype_download_clicked', platform, note: ne ? 'iOS 17 वा पछिल्लो' : 'iOS 17 or later'
   };
-  if (['Android', 'Linux'].includes(platform)) return {
+  if (platform === 'Android') return {
+    href: androidAppUrl, label: ne ? 'Google Play मा हेर्नुहोस्' : 'Get it on Google Play',
+    event: 'neptype_download_clicked', platform, note: ne ? 'Android 9 वा पछिल्लो' : 'Android 9 or later'
+  };
+  if (platform === 'Linux') return {
     href: prefix + '/#try', label: ne ? 'अनलाइन नेपाली लेख्नुहोस्' : 'Type Nepali online',
     event: 'neptype_tool_cta_clicked', platform,
     note: ne ? 'यो उपकरणको एप आउँदैछ। अहिले ब्राउजरमा लेख्नुहोस्।' : 'The app for your device is coming soon. Try it in your browser.'
   };
-  return {href: prefix + '/download/', label: ne ? 'NepType लिनुहोस्' : 'Get NepType', event: 'neptype_app_cta_clicked', platform: 'unknown', note: ne ? 'iPhone, Mac र Windows एप उपलब्ध छन्।' : 'Available for iPhone, Mac and Windows.'};
+  return {href: prefix + '/download/', label: ne ? 'NepType लिनुहोस्' : 'Get NepType', event: 'neptype_app_cta_clicked', platform: 'unknown', note: ne ? 'iPhone, Android, Mac र Windows एप उपलब्ध छन्।' : 'Available for iPhone, Android, Mac and Windows.'};
 }
 
 // The label of the bar shown above the header on phones. It always opens the download page.
 export function appBarLabel(platform, locale) {
   const ne = locale === 'ne';
   if (platform === 'iOS') return ne ? 'App Store बाट डाउनलोड गर्नुहोस्' : 'Download on the App Store';
+  if (platform === 'Android') return ne ? 'Google Play बाट डाउनलोड गर्नुहोस्' : 'Get it on Google Play';
   if (platform === 'macOS') return ne ? 'Mac का लागि डाउनलोड गर्नुहोस्' : 'Download for Mac';
   if (platform === 'Windows') return ne ? 'Windows का लागि डाउनलोड गर्नुहोस्' : 'Download for Windows';
-  return ne ? 'iPhone, Mac वा Windows मा लिनुहोस्' : 'Get it for iPhone, Mac or Windows';
+  return ne ? 'फोन वा कम्प्युटरमा लिनुहोस्' : 'Get it for phone or computer';
 }
 
 export function configureDownloads(document, device) {
   const platform = detectPlatform(device);
   document.querySelectorAll('[data-app-bar]').forEach(bar => {
-    bar.dataset.platform = ['iOS', 'macOS', 'Windows'].includes(platform) ? platform : 'unknown';
+    bar.dataset.platform = ['iOS', 'Android', 'macOS', 'Windows'].includes(platform) ? platform : 'unknown';
     const label = bar.querySelector('[data-app-bar-label]');
     if (label) label.textContent = appBarLabel(platform, document.documentElement.lang);
   });

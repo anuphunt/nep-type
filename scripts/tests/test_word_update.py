@@ -220,6 +220,17 @@ class Repository(unittest.TestCase):
         self.write("word-update.json", '{"compatibility":1,"revision":1}')
         self.check_fails("has no word file")
 
+    def test_revision_0_before_the_first_word_file(self):
+        folder = self.root / "data/word-updates/v1"
+        folder.mkdir(parents=True)
+        (folder / "latest.json").write_text('{"revision": 1}')
+        self.check_fails("has no word file")
+        (folder / "latest.json").write_text('{"revision": 0}')
+        self.assertEqual(update.check(self.root, fake_inspect), "No word update is published yet.")
+        self.commit()
+        self.publish()
+        self.assertEqual(self.published(), ([1], 1))
+
     def test_a_refused_file_fails(self):
         self.publish()
         file = self.root / "data/word-updates/v1/words-1.txt"

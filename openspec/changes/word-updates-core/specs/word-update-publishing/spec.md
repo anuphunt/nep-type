@@ -115,6 +115,13 @@ For each compatibility number `N`, the website SHALL serve
 file SHALL never change. The newest ten word files SHALL stay available, so that a deploy with
 several new revisions keeps the one that was live before it. Files signed with a withdrawn key
 SHALL be the only exception. The build SHALL fail if `latest.json` names a file that is missing.
+Before the first word update, `latest.json` SHALL hold revision 0, which tells apps that there is
+nothing new.
+
+#### Scenario: Before the first word update
+
+- **WHEN** an app checks and no word update was ever published
+- **THEN** the check succeeds, nothing is downloaded, and the next check is 24 hours later
 
 #### Scenario: Published during a check
 
@@ -125,6 +132,21 @@ SHALL be the only exception. The build SHALL fail if `latest.json` names a file 
 
 - **WHEN** the files are served
 - **THEN** `latest.json` may be cached for at most five minutes and word files may be cached permanently
+
+### Requirement: A release waits for what word updates need
+
+The release preflight SHALL block an app that downloads word updates until both public keys are
+committed, and the app's privacy text and `latest.json` are online.
+
+#### Scenario: The keys are missing
+
+- **WHEN** the preflight runs for an app that downloads word updates and no public key is committed
+- **THEN** it reports that platform as blocked
+
+#### Scenario: An app without word updates
+
+- **WHEN** the preflight runs for an app that does not download word updates
+- **THEN** it says nothing about them
 
 ### Requirement: Published files are checked in CI
 

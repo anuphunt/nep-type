@@ -42,7 +42,36 @@ data class BarMetrics(
     val shortcutGap: Float,
     /** What a screen reader gets of a shortcut that is scrolled out: it passes over anything narrower. */
     val shortcutPlace: Float,
-)
+) {
+    companion object {
+        /**
+         * One-handed, the text, icons and paddings shrink with the keys. The controls keep their widths,
+         * and the smaller side margin makes room for them.
+         */
+        fun of(dp: (Float) -> Float, lowBar: Boolean, oneHanded: Boolean): BarMetrics {
+            fun scaled(value: Float) = dp(if (oneHanded) value * OneHandedLayout.BAR_SCALE else value)
+            return BarMetrics(
+                sideInset = dp(if (oneHanded) 2f else 6.5f),
+                rightSlotWidth = dp(44f),
+                modePadding = scaled(10f),
+                modeArrowGap = scaled(4f),
+                modeArrowSize = scaled(14f),
+                emojiSlotWidth = dp(44f),
+                pasteVerticalInset = dp(if (lowBar) 4f else 6f),
+                pastePadding = scaled(10f),
+                pasteIconSize = scaled(18f),
+                pasteIconGap = scaled(6f),
+                restoreSideMargin = scaled(RestoreChip.SIDE_MARGIN_DP),
+                restoreEdgePadding = scaled(RestoreChip.EDGE_PADDING_DP),
+                restoreIconSize = scaled(RestoreChip.ICON_SIZE_DP),
+                restoreIconGap = scaled(RestoreChip.ICON_GAP_DP),
+                minWordCell = dp(56f),
+                shortcutGap = dp(2f),
+                shortcutPlace = dp(12f),
+            )
+        }
+    }
+}
 
 sealed interface BarAction {
     data object ModeTap : BarAction
