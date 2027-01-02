@@ -412,6 +412,8 @@ final class KeyboardViewController: UIInputViewController {
         var boundary: String
         let editor: NepTypeDocumentEditing
         let document: UUID?
+        /// Tapping the correction added its space, so the next Space is the person's first.
+        var addedSpace = false
         var span: String { corrected + boundary }
     }
     private enum OwnedMarkState { case intact, lost, changed, selection, otherDocument }
@@ -2572,6 +2574,7 @@ final class KeyboardViewController: UIInputViewController {
             return false
         }
         applyPendingCorrection(pending, boundary: " ")
+        correctionRestore?.addedSpace = true
         lastSpaceTap = 0
         return true
     }
@@ -4342,10 +4345,18 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         if editor.hasSelection { forgetComposition() }
-        let doubleSpace = Self.savedDoubleSpacePurnabiram, elapsed = lastSpaceTap == 0 ? -1 : now - lastSpaceTap
+        if let restore = correctionRestore, restore.addedSpace, restore.boundary == " ", !literalField, !hostAutocorrectionOff, restoreMarkState() == .intact {
+            correctionRestore?.addedSpace = false
+            lastSpaceTap = now
+            updateKeyboard()
+            return
+        }
+        let doubleSpace = Self.savedDoubleSpacePurnabiram
+        // A field that stopped correcting since the last Space is not the one it was typed in.
+        let elapsed = lastSpaceTap == 0 || correctionRestore != nil && hostAutocorrectionOff ? -1 : now - lastSpaceTap
         // A word corrected by the first Space is still marked: one write ends it, as releasing it
         // and deleting its space in the same turn can hit a stale mark.
-        if let restore = correctionRestore, !hostAutocorrectionOff, restoreMarkState() == .intact,
+        if let restore = correctionRestore, restoreMarkState() == .intact,
            DoubleSpace.decide(before: restore.span, enabled: doubleSpace, composing: session.isComposing, literalField: literalField, elapsed: elapsed) == .fullStop {
             joinStep()
             edit { editor.insertText(String(restore.span.dropLast()) + ". ") }

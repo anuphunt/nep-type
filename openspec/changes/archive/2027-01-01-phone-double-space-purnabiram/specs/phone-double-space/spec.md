@@ -108,6 +108,10 @@ When a suggestion has written a word and a space, the next Space tap on the iPho
 - **WHEN** the mode is English, the person taps a suggestion that writes `ok` and a space, then taps Space, then taps Space again within half a second
 - **THEN** the first of those Space taps is swallowed and the text is `ok. `
 
+#### Scenario: After a tapped correction
+- **WHEN** **Auto-correct English** is on, the person types `teh`, taps the suggestion `the`, which writes `the `, then taps Space, then taps Space again within half a second
+- **THEN** the first of those Space taps is swallowed and the text is `the. `
+
 ### Requirement: Double-space । is a setting
 Both phone keyboards SHALL offer a setting named **Double-space ।**. It SHALL be on until the person turns it off, and SHALL be kept on the device across restarts. A missing or unreadable saved value SHALL read as on.
 
